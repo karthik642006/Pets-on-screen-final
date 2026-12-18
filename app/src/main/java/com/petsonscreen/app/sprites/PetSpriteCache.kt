@@ -41,7 +41,7 @@ object PetSpriteCache {
 
     private fun loadFromDiskOrFallback(context: Context, petId: Int, frameIndex: Int): Bitmap {
         val frameNum = frameIndex + 1
-        if (petId in 1..7) {
+        if (petId in 1..999) {
             val path = "pets/$petId/shime$frameNum.png"
             try {
                 context.assets.open(path).use { stream ->
@@ -82,6 +82,8 @@ object PetSpriteCache {
             5 -> Color.rgb(248, 246, 242)
             6 -> Color.rgb(107, 168, 120)
             7 -> Color.rgb(218, 108, 56)
+            8 -> Color.rgb(245, 226, 178)
+            9 -> Color.rgb(42, 46, 56)
             else -> Color.rgb(242, 235, 224)
         }
         val outlineColor = Color.rgb(32, 30, 36)
@@ -101,7 +103,7 @@ object PetSpriteCache {
             style = Paint.Style.FILL
         }
         val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (petId == 2) goldColor else outlineColor
+            color = if (petId == 2 || petId == 9) goldColor else outlineColor
             style = Paint.Style.FILL
         }
 

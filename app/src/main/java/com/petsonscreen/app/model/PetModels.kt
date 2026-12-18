@@ -64,7 +64,9 @@ object BuiltInPets {
         PetItem(id = 4, name = "Biscuit", category = "Dogs", isBuiltIn = true),
         PetItem(id = 5, name = "Bao", category = "Bears", isBuiltIn = true),
         PetItem(id = 6, name = "Kero", category = "Frogs", isBuiltIn = true),
-        PetItem(id = 7, name = "Foxy", category = "Foxes", isBuiltIn = true)
+        PetItem(id = 7, name = "Foxy", category = "Foxes", isBuiltIn = true),
+        PetItem(id = 8, name = "Sheru Bhai", category = "Lions", isBuiltIn = true),
+        PetItem(id = 9, name = "Black Panther", category = "Panthers", isBuiltIn = true)
     )
 
     val categories: List<String> = listOf(
@@ -74,6 +76,8 @@ object BuiltInPets {
         "Dogs",
         "Bears",
         "Frogs",
-        "Foxes"
+        "Foxes",
+        "Lions",
+        "Panthers"
     )
 }

@@ -62,7 +62,7 @@ class PetPreferencesRepository private constructor(context: Context) {
             onboarded = prefs.getBoolean(KEY_ONBOARDED, false),
             enabled = prefs.getBoolean(KEY_ENABLED, false),
             petsHidden = prefs.getBoolean(KEY_PETS_HIDDEN, false),
-            numberOnScreen = prefs.getInt(KEY_NUMBER_ON_SCREEN, 1).coerceIn(1, 6),
+            numberOnScreen = prefs.getInt(KEY_NUMBER_ON_SCREEN, 1).coerceIn(1, 9),
             size = prefs.getFloat(KEY_SIZE, 1.6f).coerceIn(1.0f, 2.6f),
             speed = prefs.getFloat(KEY_SPEED, 1.5f).coerceIn(1.0f, 5.0f),
             timeChange = prefs.getInt(KEY_TIME_CHANGE, 5).coerceIn(1, 60),
@@ -101,7 +101,7 @@ class PetPreferencesRepository private constructor(context: Context) {
     }
 
     fun setNumberOnScreen(count: Int) {
-        prefs.edit().putInt(KEY_NUMBER_ON_SCREEN, count.coerceIn(1, 6)).apply()
+        prefs.edit().putInt(KEY_NUMBER_ON_SCREEN, count.coerceIn(1, 9)).apply()
         reload()
     }
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -66,7 +67,10 @@ private val COUNT_LABELS = listOf(
     "Three at random",
     "Four at random",
     "Five at random",
-    "Six at random"
+    "Six at random",
+    "Seven at random",
+    "Eight at random",
+    "Nine at random"
 )
 
 @Composable
@@ -222,7 +226,7 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = COUNT_LABELS[(prefs.numberOnScreen - 1).coerceIn(0, 5)],
+                                text = COUNT_LABELS[(prefs.numberOnScreen - 1).coerceIn(0, 8)],
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
@@ -426,13 +430,19 @@ fun HomeScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     COUNT_LABELS.forEachIndexed { idx, label ->
                         val count = idx + 1
                         val selected = prefs.numberOnScreen == count
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (selected) PetColors.ChampagneTint else PetColors.CanvasBackground)
                                 .border(
@@ -444,7 +454,8 @@ fun HomeScreen(
                                     onSelectNumberOnScreen(count)
                                     showCountPicker = false
                                 }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("active_count_option_$count"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {

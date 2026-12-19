@@ -1,0 +1,582 @@
+{
+  "id": "royal_inferno_ride",
+  "title": "Royal Inferno Ride",
+  "petId": 8,
+  "durationMs": 18000,
+  "timeSegments": [
+    {
+      "startMs": 14200,
+      "endMs": 18000,
+      "timeScale": 0.45
+    }
+  ],
+  "layers": [
+    {
+      "id": "sheru_visual_command",
+      "startMs": 0,
+      "endMs": 4650,
+      "zIndex": 5,
+      "frames": [
+        "frames/sheru_command_00.png",
+        "frames/sheru_command_01.png",
+        "frames/sheru_command_02.png",
+        "frames/sheru_command_03.png"
+      ],
+      "fps": 4.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 92.0,
+      "heightDp": 92.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 0, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": false, "scale": 1.0 },
+        { "timeMs": 1100, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": true, "scale": 1.07, "easing": "OVERSHOOT" },
+        { "timeMs": 4650, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": true, "scale": 1.0 }
+      ]
+    },
+    {
+      "id": "stallion_approach",
+      "startMs": 1800,
+      "endMs": 3950,
+      "zIndex": 4,
+      "frames": [
+        "frames/stallion_gallop_00.png",
+        "frames/stallion_gallop_01.png",
+        "frames/stallion_gallop_02.png",
+        "frames/stallion_gallop_03.png",
+        "frames/stallion_gallop_04.png",
+        "frames/stallion_gallop_05.png",
+        "frames/stallion_gallop_06.png",
+        "frames/stallion_gallop_07.png"
+      ],
+      "fps": 12.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 156.0,
+      "heightDp": 126.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 1800, "screenXWeight": 0.5, "sideScreenWeight": 0.62, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": 0.0, "scale": 0.88, "alpha": 0.0 },
+        { "timeMs": 2250, "screenXWeight": 0.5, "sideScreenWeight": 0.45, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -8.0, "scale": 0.96, "alpha": 1.0, "easing": "EASE_OUT" },
+        { "timeMs": 3950, "screenXWeight": 0.0, "sideScreenWeight": 0.0, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 44.0, "dyDp": 0.0, "scale": 1.0, "alpha": 1.0, "easing": "EASE_OUT" }
+      ]
+    },
+    {
+      "id": "stallion_halt",
+      "startMs": 3950,
+      "endMs": 4500,
+      "zIndex": 4,
+      "frames": [
+        "frames/stallion_halt_00.png"
+      ],
+      "fps": 1.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 156.0,
+      "heightDp": 126.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 3950, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 44.0, "dyDp": 0.0, "rotationDeg": -4.0 },
+        { "timeMs": 4500, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": 0.0, "rotationDeg": 0.0, "easing": "BOUNCE_OUT" }
+      ]
+    },
+    {
+      "id": "stallion_stand_bow",
+      "startMs": 4500,
+      "endMs": 5300,
+      "zIndex": 4,
+      "frames": [
+        "frames/stallion_stand_00.png"
+      ],
+      "fps": 1.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 156.0,
+      "heightDp": 126.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 4500, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": 0.0, "scale": 1.0 },
+        { "timeMs": 5300, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 32.0, "dyDp": 0.0, "scale": 1.02 }
+      ]
+    },
+    {
+      "id": "sheru_mount_leap",
+      "startMs": 4650,
+      "endMs": 5300,
+      "zIndex": 6,
+      "frames": [
+        "frames/sheru_leap_00.png",
+        "frames/sheru_leap_01.png"
+      ],
+      "fps": 4.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 88.0,
+      "heightDp": 88.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 4650, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": 0.0, "flipX": true, "scale": 1.0 },
+        { "timeMs": 4950, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 16.0, "dyDp": -84.0, "flipX": true, "scale": 0.96, "easing": "EASE_OUT" },
+        { "timeMs": 5300, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 28.0, "dyDp": -48.0, "flipX": true, "scale": 0.90, "easing": "EASE_IN" }
+      ]
+    },
+    {
+      "id": "stallion_ride_round1",
+      "startMs": 5300,
+      "endMs": 8500,
+      "zIndex": 4,
+      "frames": [
+        "frames/stallion_gallop_00.png",
+        "frames/stallion_gallop_01.png",
+        "frames/stallion_gallop_02.png",
+        "frames/stallion_gallop_03.png",
+        "frames/stallion_gallop_04.png",
+        "frames/stallion_gallop_05.png",
+        "frames/stallion_gallop_06.png",
+        "frames/stallion_gallop_07.png"
+      ],
+      "fps": 14.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 156.0,
+      "heightDp": 126.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 5300, "screenXWeight": 0.0, "sideScreenWeight": 0.0, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 30.0, "dyDp": 0.0, "flipX": true },
+        { "timeMs": 6900, "screenXWeight": 0.5, "sideScreenWeight": 0.14, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -6.0, "flipX": true, "rotationDeg": 3.0, "easing": "EASE_IN_OUT" },
+        { "timeMs": 8500, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": 0.0, "flipX": true, "rotationDeg": 0.0, "easing": "EASE_OUT" }
+      ]
+    },
+    {
+      "id": "sheru_ride_round1",
+      "startMs": 5300,
+      "endMs": 8500,
+      "zIndex": 6,
+      "frames": [
+        "frames/sheru_rider_00.png",
+        "frames/sheru_rider_01.png"
+      ],
+      "fps": 6.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 80.0,
+      "heightDp": 80.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 5300, "screenXWeight": 0.0, "sideScreenWeight": 0.0, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 28.0, "dyDp": -48.0, "flipX": true },
+        { "timeMs": 6900, "screenXWeight": 0.5, "sideScreenWeight": 0.14, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -2.0, "dyDp": -54.0, "flipX": true, "rotationDeg": 4.0, "easing": "EASE_IN_OUT" },
+        { "timeMs": 8500, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -48.0, "flipX": true, "rotationDeg": 0.0, "easing": "EASE_OUT" }
+      ]
+    },
+    {
+      "id": "stallion_rear_turn_r1",
+      "startMs": 8500,
+      "endMs": 9600,
+      "zIndex": 4,
+      "frames": [
+        "frames/stallion_rear_00.png"
+      ],
+      "fps": 1.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 162.0,
+      "heightDp": 131.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 8500, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "flipX": false, "scale": 1.0 },
+        { "timeMs": 9050, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "flipX": false, "scale": 1.12, "easing": "OVERSHOOT" },
+        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "flipX": false, "scale": 1.02 }
+      ]
+    },
+    {
+      "id": "sheru_rider_salute_r1",
+      "startMs": 8500,
+      "endMs": 9600,
+      "zIndex": 6,
+      "frames": [
+        "frames/sheru_rider_hero_00.png",
+        "frames/sheru_rider_hero_01.png"
+      ],
+      "fps": 4.0,
+      "playbackMode": "PING_PONG",
+      "widthDp": 82.0,
+      "heightDp": 82.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 8500, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -6.0, "dyDp": -58.0, "flipX": false, "scale": 1.0 },
+        { "timeMs": 9050, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -6.0, "dyDp": -68.0, "flipX": false, "scale": 1.06, "easing": "OVERSHOOT" },
+        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -4.0, "dyDp": -54.0, "flipX": false, "scale": 1.0 }
+      ]
+    },
+    {
+      "id": "stallion_ride_round2",
+      "startMs": 9600,
+      "endMs": 12700,
+      "zIndex": 4,
+      "frames": [
+        "frames/stallion_gallop_00.png",
+        "frames/stallion_gallop_01.png",
+        "frames/stallion_gallop_02.png",
+        "frames/stallion_gallop_03.png",
+        "frames/stallion_gallop_04.png",
+        "frames/stallion_gallop_05.png",
+        "frames/stallion_gallop_06.png",
+        "frames/stallion_gallop_07.png"
+      ],
+      "fps": 15.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 156.0,
+      "heightDp": 126.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": 0.0, "flipX": false },
+        { "timeMs": 11150, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": -8.0, "flipX": false, "rotationDeg": -3.0, "easing": "EASE_IN_OUT" },
+        { "timeMs": 12700, "screenXWeight": 0.5, "sideScreenWeight": -0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": 0.0, "flipX": false, "rotationDeg": 0.0, "easing": "EASE_OUT" }
+      ]
+    },
+    {
+      "id": "sheru_ride_round2",
+      "startMs": 9600,
+      "endMs": 12700,
+      "zIndex": 6,
+      "frames": [
+        "frames/sheru_rider_00.png",
+        "frames/sheru_rider_01.png"
+      ],
+      "fps": 6.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 80.0,
+      "heightDp": 80.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": -48.0, "flipX": false },
+        { "timeMs": 11150, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": -56.0, "flipX": false, "rotationDeg": -4.0, "easing": "EASE_IN_OUT" },
+        { "timeMs": 12700, "screenXWeight": 0.5, "sideScreenWeight": -0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": -48.0, "flipX": false, "rotationDeg": 0.0, "easing": "EASE_OUT" }
+      ]
+    },
+    {
+      "id": "stallion_center_charge",
+      "startMs": 12700,
+      "endMs": 14200,
+      "zIndex": 4,
+      "frames": [
+        "frames/stallion_gallop_00.png",
+        "frames/stallion_gallop_01.png",
+        "frames/stallion_gallop_02.png",
+        "frames/stallion_gallop_03.png",
+        "frames/stallion_gallop_04.png",
+        "frames/stallion_gallop_05.png",
+        "frames/stallion_gallop_06.png",
+        "frames/stallion_gallop_07.png"
+      ],
+      "fps": 14.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 158.0,
+      "heightDp": 128.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 12700, "screenXWeight": 0.5, "sideScreenWeight": -0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": 0.0, "flipX": true },
+        { "timeMs": 14200, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": 0.0, "flipX": true, "easing": "EASE_OUT" }
+      ]
+    },
+    {
+      "id": "sheru_center_charge",
+      "startMs": 12700,
+      "endMs": 14200,
+      "zIndex": 6,
+      "frames": [
+        "frames/sheru_rider_hero_00.png",
+        "frames/sheru_rider_hero_01.png"
+      ],
+      "fps": 5.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 82.0,
+      "heightDp": 82.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 12700, "screenXWeight": 0.5, "sideScreenWeight": -0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -48.0, "flipX": true },
+        { "timeMs": 14200, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": -48.0, "flipX": true, "easing": "EASE_OUT" }
+      ]
+    },
+    {
+      "id": "stallion_hero_rear",
+      "startMs": 14200,
+      "endMs": 15900,
+      "zIndex": 4,
+      "frames": [
+        "frames/stallion_rear_00.png"
+      ],
+      "fps": 1.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 166.0,
+      "heightDp": 134.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 14200, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 44.0, "flipX": false, "scale": 1.0 },
+        { "timeMs": 15000, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 46.0, "flipX": false, "scale": 1.12, "easing": "OVERSHOOT" },
+        { "timeMs": 15900, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 46.0, "flipX": false, "scale": 1.06 }
+      ]
+    },
+    {
+      "id": "stallion_hero_blaze",
+      "startMs": 15900,
+      "endMs": 18000,
+      "zIndex": 4,
+      "frames": [
+        "frames/stallion_hero_00.png"
+      ],
+      "fps": 1.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 168.0,
+      "heightDp": 136.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 15900, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 48.0, "flipX": false, "scale": 1.06, "alpha": 1.0 },
+        { "timeMs": 17600, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 48.0, "flipX": false, "scale": 1.10, "alpha": 1.0 },
+        { "timeMs": 18000, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 48.0, "flipX": false, "scale": 1.06, "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "sheru_hero_dismount",
+      "startMs": 14200,
+      "endMs": 15100,
+      "zIndex": 8,
+      "frames": [
+        "frames/sheru_leap_00.png",
+        "frames/sheru_leap_01.png"
+      ],
+      "fps": 4.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 94.0,
+      "heightDp": 94.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 14200, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 28.0, "dyDp": -48.0, "flipX": false, "scale": 0.92 },
+        { "timeMs": 14650, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -6.0, "dyDp": -92.0, "flipX": false, "scale": 1.04, "easing": "EASE_OUT" },
+        { "timeMs": 15100, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "flipX": false, "scale": 1.08, "easing": "EASE_IN" }
+      ]
+    },
+    {
+      "id": "sheru_cinema_hero_pose",
+      "startMs": 15100,
+      "endMs": 18000,
+      "zIndex": 8,
+      "frames": [
+        "frames/sheru_victory_00.png",
+        "frames/sheru_victory_01.png",
+        "frames/sheru_victory_02.png",
+        "frames/sheru_victory_03.png"
+      ],
+      "fps": 7.0,
+      "playbackMode": "PING_PONG",
+      "widthDp": 98.0,
+      "heightDp": 98.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": false,
+      "keyframes": [
+        { "timeMs": 15100, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "scale": 1.08, "alpha": 1.0 },
+        { "timeMs": 16400, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "scale": 1.14, "alpha": 1.0, "easing": "OVERSHOOT" },
+        { "timeMs": 18000, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "scale": 1.10, "alpha": 1.0 }
+      ]
+    }
+  ],
+  "particleCues": [
+    {
+      "id": "command_sparks",
+      "type": "SPARK",
+      "startMs": 200,
+      "endMs": 2300,
+      "zIndex": 10,
+      "ratePerSec": 14.0,
+      "burstCount": 14,
+      "petXWeight": 1.0,
+      "petYWeight": 1.0,
+      "dxDp": 0.0,
+      "dyDp": -64.0,
+      "spreadXdp": 26.0,
+      "spreadYdp": 20.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "stallion_halt_dust",
+      "type": "DUST",
+      "startMs": 3950,
+      "endMs": 4550,
+      "zIndex": 5,
+      "ratePerSec": 14.0,
+      "burstCount": 18,
+      "petXWeight": 1.0,
+      "petYWeight": 1.0,
+      "dxDp": 40.0,
+      "dyDp": -6.0,
+      "spreadXdp": 40.0,
+      "spreadYdp": 8.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "round1_trail_embers",
+      "type": "EMBER",
+      "startMs": 5300,
+      "endMs": 8500,
+      "zIndex": 5,
+      "ratePerSec": 22.0,
+      "screenXWeight": 0.5,
+      "sideScreenWeight": 0.14,
+      "petXWeight": 0.0,
+      "petYWeight": 1.0,
+      "dyDp": -36.0,
+      "spreadXdp": 80.0,
+      "spreadYdp": 24.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "round1_rear_flame",
+      "type": "FLAME_RING",
+      "startMs": 8500,
+      "endMs": 9500,
+      "zIndex": 3,
+      "ratePerSec": 3.0,
+      "burstCount": 2,
+      "screenXWeight": 0.5,
+      "sideScreenWeight": 0.36,
+      "petXWeight": 0.0,
+      "petYWeight": 1.0,
+      "dyDp": -12.0,
+      "spreadXdp": 12.0,
+      "spreadYdp": 6.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "round2_speed_wind",
+      "type": "WIND",
+      "startMs": 9600,
+      "endMs": 13500,
+      "zIndex": 9,
+      "ratePerSec": 20.0,
+      "screenXWeight": 0.5,
+      "petXWeight": 0.0,
+      "petYWeight": 1.0,
+      "dyDp": -54.0,
+      "spreadXdp": 140.0,
+      "spreadYdp": 36.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "round2_trail_embers",
+      "type": "EMBER",
+      "startMs": 9600,
+      "endMs": 14200,
+      "zIndex": 5,
+      "ratePerSec": 24.0,
+      "screenXWeight": 0.5,
+      "petXWeight": 0.0,
+      "petYWeight": 1.0,
+      "dyDp": -32.0,
+      "spreadXdp": 130.0,
+      "spreadYdp": 22.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "hero_landing_flame_ring",
+      "type": "FLAME_RING",
+      "startMs": 15050,
+      "endMs": 17600,
+      "zIndex": 3,
+      "ratePerSec": 2.8,
+      "burstCount": 3,
+      "screenXWeight": 0.5,
+      "petXWeight": 0.0,
+      "petYWeight": 1.0,
+      "dxDp": 0.0,
+      "dyDp": -10.0,
+      "spreadXdp": 16.0,
+      "spreadYdp": 6.0,
+      "respectSlowMotion": false
+    },
+    {
+      "id": "hero_golden_aura",
+      "type": "GOLDEN_AURA",
+      "startMs": 15100,
+      "endMs": 18000,
+      "zIndex": 7,
+      "ratePerSec": 4.5,
+      "burstCount": 3,
+      "screenXWeight": 0.5,
+      "petXWeight": 0.0,
+      "petYWeight": 1.0,
+      "dxDp": -34.0,
+      "dyDp": -46.0,
+      "spreadXdp": 8.0,
+      "spreadYdp": 8.0,
+      "respectSlowMotion": false
+    },
+    {
+      "id": "hero_finale_embers",
+      "type": "EMBER",
+      "startMs": 14200,
+      "endMs": 18000,
+      "zIndex": 11,
+      "ratePerSec": 26.0,
+      "screenXWeight": 0.5,
+      "petXWeight": 0.0,
+      "petYWeight": 1.0,
+      "dyDp": -40.0,
+      "spreadXdp": 120.0,
+      "spreadYdp": 48.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "hero_gold_coins",
+      "type": "GOLD_COIN",
+      "startMs": 15200,
+      "endMs": 17900,
+      "zIndex": 12,
+      "ratePerSec": 18.0,
+      "burstCount": 14,
+      "screenXWeight": 0.5,
+      "screenYWeight": 0.0,
+      "petXWeight": 0.0,
+      "petYWeight": 0.0,
+      "dyDp": -12.0,
+      "spreadXdp": 135.0,
+      "spreadYdp": 10.0,
+      "respectSlowMotion": true
+    }
+  ],
+  "audioCues": [
+    { "id": "whistle", "cueKey": "COMMAND_WHISTLE", "triggerMs": 180, "volume": 0.9 },
+    { "id": "neigh_arrival", "cueKey": "HORSE_NEIGH", "triggerMs": 1850, "volume": 0.85 },
+    { "id": "gallop_approach", "cueKey": "HORSE_GALLOP", "triggerMs": 2200, "stopAtMs": 4100, "loop": true, "volume": 0.72 },
+    { "id": "gallop_r1", "cueKey": "HORSE_GALLOP", "triggerMs": 5350, "stopAtMs": 8500, "loop": true, "volume": 0.75 },
+    { "id": "neigh_rear", "cueKey": "HORSE_NEIGH", "triggerMs": 8550, "volume": 0.95 },
+    { "id": "fire_rear", "cueKey": "FIRE_WHOOSH", "triggerMs": 8600, "volume": 0.80 },
+    { "id": "gallop_r2", "cueKey": "HORSE_GALLOP", "triggerMs": 9650, "stopAtMs": 14200, "loop": true, "volume": 0.78 },
+    { "id": "fire_dismount", "cueKey": "FIRE_WHOOSH", "triggerMs": 15000, "volume": 0.9 },
+    { "id": "hero_fanfare", "cueKey": "VICTORY_FANFARE", "triggerMs": 15200, "volume": 0.95 }
+  ]
+}

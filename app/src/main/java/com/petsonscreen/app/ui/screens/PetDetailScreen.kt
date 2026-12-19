@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,8 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +54,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.petsonscreen.app.emote.EmoteRegistry
+import com.petsonscreen.app.model.EmoteTriggerEvent
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.ui.components.LivePetPlaygroundStage
 import com.petsonscreen.app.ui.theme.CleanSansFamily
@@ -73,8 +79,11 @@ fun PetDetailScreen(
     }
 
     val isInHome = prefs.slots.contains(pet.id)
+    val availableEmotes = remember(pet.id) { EmoteRegistry.emotesForPet(pet.id) }
     var showSlotsFullDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var emoteSeq by remember { mutableLongStateOf(0L) }
+    var localEmoteTrigger by remember { mutableStateOf<EmoteTriggerEvent?>(null) }
 
     Box(
         modifier = Modifier
@@ -106,7 +115,7 @@ fun PetDetailScreen(
                         shape = CircleShape,
                         color = PetColors.CardSurface,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .border(1.dp, PetColors.HairlineBorder, CircleShape)
                     ) {
                         IconButton(
@@ -131,7 +140,7 @@ fun PetDetailScreen(
                         shape = CircleShape,
                         color = PetColors.DestructiveTint,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .border(1.dp, PetColors.DestructiveRed.copy(alpha = 0.35f), CircleShape)
                     ) {
                         IconButton(
@@ -163,6 +172,7 @@ fun PetDetailScreen(
                     interactive = true,
                     speed = prefs.speed,
                     scale = prefs.size,
+                    localEmoteTrigger = localEmoteTrigger,
                     onNavigateHome = onNavigateHome,
                     onNavigateSettings = onNavigateSettings,
                     modifier = Modifier.fillMaxSize()
@@ -178,10 +188,116 @@ fun PetDetailScreen(
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = "Drag, fling, or tap companion",
+                        text = if (availableEmotes.isNotEmpty()) {
+                            "Drag, double-tap, or long-press"
+                        } else {
+                            "Drag, fling, or tap companion"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = PetColors.SecondaryMuted
                     )
+                }
+            }
+
+            // Cinematic Emotes Card (exclusive to Sheru Bhai)
+            if (availableEmotes.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = PetColors.CardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.2.dp, PetColors.ChampagneBorder, RoundedCornerShape(20.dp))
+                        .testTag("pet_detail_emotes_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PetColors.ChampagneTint)
+                                    .border(1.dp, PetColors.ChampagneBorder, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = PetColors.ChampagneGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Cinematic Emotes",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Preview signature entrances right on stage",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PetColors.SecondaryMuted
+                                )
+                            }
+                        }
+
+                        availableEmotes.forEach { emote ->
+                            Button(
+                                onClick = {
+                                    emoteSeq += 1L
+                                    localEmoteTrigger = EmoteTriggerEvent(
+                                        seq = emoteSeq,
+                                        emoteId = emote.id,
+                                        targetPetId = pet.id
+                                    )
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PetColors.ObsidianInk,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .testTag("emote_play_${emote.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = emote.title,
+                                            fontFamily = CleanSansFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            text = "${emote.durationSec}s · ${emote.subtitle}",
+                                            fontFamily = CleanSansFamily,
+                                            fontSize = 11.sp,
+                                            color = PetColors.ChampagneGold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = Icons.Filled.PlayArrow,
+                                        contentDescription = "Play ${emote.title}",
+                                        tint = PetColors.ChampagneGold,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

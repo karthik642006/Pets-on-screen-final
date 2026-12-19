@@ -6,7 +6,9 @@ import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.petsonscreen.app.data.PetPreferencesRepository
+import com.petsonscreen.app.emote.EmoteRegistry
 import com.petsonscreen.app.model.CommandEvent
+import com.petsonscreen.app.model.EmoteTriggerEvent
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.service.PetOverlayService
@@ -30,6 +32,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val preferences: StateFlow<PetAppPreferences> = repository.state
     val commandEvents: StateFlow<CommandEvent?> = repository.commandEvents
+    val emoteEvents: StateFlow<EmoteTriggerEvent?> = repository.emoteEvents
 
     private val _canDrawOverlays = MutableStateFlow(Settings.canDrawOverlays(application))
     val canDrawOverlays: StateFlow<Boolean> = _canDrawOverlays.asStateFlow()
@@ -180,12 +183,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.clearConversation()
     }
 
+    fun triggerEmote(emoteId: String, petId: Int = 8) {
+        repository.dispatchEmote(emoteId, petId)
+    }
+
     fun processCommand(rawText: String) {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return
         val lower = trimmed.lowercase()
 
         val reply: String = when {
+            containsAny(lower, "supercar", "lamborghini", "lambo", "car", "flower", "flowers", "petal", "shower") -> {
+                repository.dispatchEmote(EmoteRegistry.EMOTE_ROYAL_SUPERCAR_SHOWER, 8)
+                "Launching the Royal Supercar & 3-Chopper Flower Shower for Sheru Bhai!"
+            }
+            containsAny(lower, "helicopter", "billionaire", "chopper", "panther", "command") -> {
+                repository.dispatchEmote(EmoteRegistry.EMOTE_BILLIONAIRES_COMMAND, 8)
+                "Executing Billionaire's Command for Sheru Bhai!"
+            }
+            containsAny(lower, "horse", "stallion", "inferno", "ride", "raid") -> {
+                repository.dispatchEmote(EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE, 8)
+                "Summoning the Royal Inferno Stallion for Sheru Bhai!"
+            }
             containsAny(lower, "walk", "move", "run") -> {
                 repository.dispatchPetCommand(PetCommandAction.WALK)
                 "Your companions are now walking across the screen."
@@ -227,7 +246,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "You are in Settings."
             }
             else -> {
-                "Try saying or typing: walk, jump, sit, hide, show, home, or collection."
+                "Try saying or typing: walk, jump, sit, helicopter, horse ride, hide, or show."
             }
         }
 

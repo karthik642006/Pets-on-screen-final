@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import com.petsonscreen.app.model.BuiltInPets
 import com.petsonscreen.app.model.CommandEvent
 import com.petsonscreen.app.model.ConversationTurn
+import com.petsonscreen.app.model.EmoteTriggerEvent
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.model.PetItem
@@ -35,6 +36,9 @@ class PetPreferencesRepository private constructor(context: Context) {
     private val _commandEvents = MutableStateFlow<CommandEvent?>(null)
     val commandEvents: StateFlow<CommandEvent?> = _commandEvents.asStateFlow()
 
+    private val _emoteEvents = MutableStateFlow<EmoteTriggerEvent?>(null)
+    val emoteEvents: StateFlow<EmoteTriggerEvent?> = _emoteEvents.asStateFlow()
+
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         _state.value = readSnapshot()
         val seq = prefs.getLong(KEY_CMD_SEQ, 0L)
@@ -43,6 +47,12 @@ class PetPreferencesRepository private constructor(context: Context) {
             runCatching { PetCommandAction.valueOf(cmdName) }.getOrNull()?.let { action ->
                 _commandEvents.value = CommandEvent(seq, action)
             }
+        }
+        val emoteSeq = prefs.getLong(KEY_EMOTE_SEQ, 0L)
+        val emoteId = prefs.getString(KEY_EMOTE_ID, null)
+        val emotePetId = prefs.getInt(KEY_EMOTE_PET_ID, 8)
+        if (emoteSeq > 0L && !emoteId.isNullOrBlank()) {
+            _emoteEvents.value = EmoteTriggerEvent(emoteSeq, emoteId, emotePetId)
         }
     }
 
@@ -153,6 +163,16 @@ class PetPreferencesRepository private constructor(context: Context) {
             .putString(KEY_CMD_ACTION, action.name)
             .apply()
         _commandEvents.value = CommandEvent(seq, action)
+    }
+
+    fun dispatchEmote(emoteId: String, targetPetId: Int = 8) {
+        val seq = prefs.getLong(KEY_EMOTE_SEQ, 0L) + 1L
+        prefs.edit()
+            .putLong(KEY_EMOTE_SEQ, seq)
+            .putString(KEY_EMOTE_ID, emoteId)
+            .putInt(KEY_EMOTE_PET_ID, targetPetId)
+            .apply()
+        _emoteEvents.value = EmoteTriggerEvent(seq, emoteId, targetPetId)
     }
 
     fun appendConversation(userText: String, replyText: String) {
@@ -372,6 +392,9 @@ class PetPreferencesRepository private constructor(context: Context) {
         private const val KEY_SURVEY_ANSWER = "survey_answer"
         private const val KEY_CMD_SEQ = "cmd_seq"
         private const val KEY_CMD_ACTION = "cmd_action"
+        private const val KEY_EMOTE_SEQ = "emote_seq"
+        private const val KEY_EMOTE_ID = "emote_id"
+        private const val KEY_EMOTE_PET_ID = "emote_pet_id"
 
         private val DEFAULT_SLOTS = listOf(1, 3, 5, null, null, null, null, null, null)
         private val SHIME_REGEX = Regex("shime(\\d{1,2})\\.png")

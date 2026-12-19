@@ -1,0 +1,370 @@
+{
+  "id": "billionaires_command",
+  "title": "Billionaire's Command",
+  "petId": 8,
+  "durationMs": 20000,
+  "timeSegments": [
+    {
+      "startMs": 16000,
+      "endMs": 20000,
+      "timeScale": 0.45
+    }
+  ],
+  "layers": [
+    {
+      "id": "sheru_command_pose",
+      "startMs": 0,
+      "endMs": 3200,
+      "zIndex": 5,
+      "frames": [
+        "frames/sheru_command_00.png",
+        "frames/sheru_command_01.png",
+        "frames/sheru_command_02.png",
+        "frames/sheru_command_03.png"
+      ],
+      "fps": 4.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 92.0,
+      "heightDp": 92.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": false,
+      "keyframes": [
+        { "timeMs": 0, "petXWeight": 1.0, "petYWeight": 1.0, "scale": 1.0, "alpha": 1.0 },
+        { "timeMs": 1200, "petXWeight": 1.0, "petYWeight": 1.0, "scale": 1.06, "alpha": 1.0, "easing": "OVERSHOOT" },
+        { "timeMs": 3200, "petXWeight": 1.0, "petYWeight": 1.0, "scale": 1.0, "alpha": 1.0 }
+      ]
+    },
+    {
+      "id": "sheru_watch_pose",
+      "startMs": 3200,
+      "endMs": 12800,
+      "zIndex": 5,
+      "frames": [
+        "frames/sheru_watch_00.png"
+      ],
+      "fps": 4.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 92.0,
+      "heightDp": 92.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 3200, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": true, "scale": 1.0 },
+        { "timeMs": 12800, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": true, "scale": 1.0 }
+      ]
+    },
+    {
+      "id": "vip_helicopter_hull",
+      "startMs": 2000,
+      "endMs": 19800,
+      "zIndex": 3,
+      "frames": [
+        "frames/vip_helicopter_hull_00.png"
+      ],
+      "fps": 1.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 210.0,
+      "heightDp": 140.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 2000, "petXWeight": 1.0, "petYWeight": 0.0, "dxDp": 150.0, "dyDp": -110.0, "scale": 0.72, "alpha": 0.0, "rotationDeg": -8.0 },
+        { "timeMs": 4800, "petXWeight": 1.0, "petYWeight": 0.55, "dxDp": 126.0, "dyDp": -60.0, "scale": 0.94, "alpha": 1.0, "rotationDeg": -5.0, "easing": "EASE_OUT" },
+        { "timeMs": 7200, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 116.0, "dyDp": -38.0, "scale": 1.0, "alpha": 1.0, "rotationDeg": -3.0, "easing": "EASE_IN_OUT" },
+        { "timeMs": 8200, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 116.0, "dyDp": -6.0, "scale": 1.0, "alpha": 1.0, "rotationDeg": 0.0, "easing": "BOUNCE_OUT" },
+        { "timeMs": 17500, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 116.0, "dyDp": -6.0, "scale": 1.0, "alpha": 1.0, "rotationDeg": 0.0 },
+        { "timeMs": 19800, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 116.0, "dyDp": -6.0, "scale": 1.0, "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "vip_helicopter_rotor",
+      "startMs": 2000,
+      "endMs": 11200,
+      "zIndex": 4,
+      "frames": [
+        "frames/vip_helicopter_rotor_00.png",
+        "frames/vip_helicopter_rotor_01.png",
+        "frames/vip_helicopter_rotor_02.png",
+        "frames/vip_helicopter_rotor_03.png"
+      ],
+      "fps": 28.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 210.0,
+      "heightDp": 140.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 2000, "petXWeight": 1.0, "petYWeight": 0.0, "dxDp": 150.0, "dyDp": -110.0, "scale": 0.72, "alpha": 0.0, "rotationDeg": -8.0 },
+        { "timeMs": 4800, "petXWeight": 1.0, "petYWeight": 0.55, "dxDp": 126.0, "dyDp": -60.0, "scale": 0.94, "alpha": 1.0, "rotationDeg": -5.0, "easing": "EASE_OUT" },
+        { "timeMs": 7200, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 116.0, "dyDp": -38.0, "scale": 1.0, "alpha": 1.0, "rotationDeg": -3.0, "easing": "EASE_IN_OUT" },
+        { "timeMs": 8200, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 116.0, "dyDp": -6.0, "scale": 1.0, "alpha": 1.0, "rotationDeg": 0.0, "easing": "BOUNCE_OUT" },
+        { "timeMs": 10300, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 116.0, "dyDp": -6.0, "scale": 1.0, "alpha": 1.0 },
+        { "timeMs": 11200, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 116.0, "dyDp": -6.0, "scale": 1.0, "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "panther_assistant_walk",
+      "startMs": 8300,
+      "endMs": 12800,
+      "zIndex": 6,
+      "frames": [
+        "frames/panther_walk_00.png",
+        "frames/panther_walk_01.png",
+        "frames/panther_walk_02.png",
+        "frames/panther_walk_03.png",
+        "frames/panther_walk_04.png",
+        "frames/panther_walk_05.png"
+      ],
+      "fps": 8.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 88.0,
+      "heightDp": 88.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 8300, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 110.0, "dyDp": 0.0, "alpha": 0.0, "scale": 0.85 },
+        { "timeMs": 9200, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 98.0, "dyDp": 0.0, "alpha": 1.0, "scale": 1.0, "easing": "EASE_OUT" },
+        { "timeMs": 12800, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 52.0, "dyDp": 0.0, "alpha": 1.0, "scale": 1.0, "easing": "EASE_IN_OUT" }
+      ]
+    },
+    {
+      "id": "panther_present_pose",
+      "startMs": 12800,
+      "endMs": 19500,
+      "zIndex": 6,
+      "frames": [
+        "frames/panther_present_00.png",
+        "frames/panther_present_01.png",
+        "frames/panther_present_02.png"
+      ],
+      "fps": 4.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 88.0,
+      "heightDp": 88.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 12800, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 52.0, "alpha": 1.0 },
+        { "timeMs": 15600, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 48.0, "alpha": 1.0 },
+        { "timeMs": 18200, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 48.0, "alpha": 1.0 },
+        { "timeMs": 19500, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 48.0, "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "sheru_receive_pose",
+      "startMs": 12800,
+      "endMs": 16000,
+      "zIndex": 7,
+      "frames": [
+        "frames/sheru_receive_00.png",
+        "frames/sheru_receive_01.png"
+      ],
+      "fps": 3.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 92.0,
+      "heightDp": 92.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": true,
+      "keyframes": [
+        { "timeMs": 12800, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": true, "scale": 1.0 },
+        { "timeMs": 16000, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": true, "scale": 1.02 }
+      ]
+    },
+    {
+      "id": "golden_ceremonial_accessory",
+      "startMs": 13000,
+      "endMs": 19600,
+      "zIndex": 9,
+      "frames": [
+        "frames/golden_gift_00.png",
+        "frames/golden_gift_01.png"
+      ],
+      "fps": 5.0,
+      "playbackMode": "LOOP_FPS",
+      "widthDp": 48.0,
+      "heightDp": 48.0,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "flipWithSideDir": false,
+      "keyframes": [
+        { "timeMs": 13000, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 34.0, "dyDp": -52.0, "scale": 0.65, "alpha": 0.0 },
+        { "timeMs": 13600, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 30.0, "dyDp": -56.0, "scale": 1.0, "alpha": 1.0, "easing": "OVERSHOOT" },
+        { "timeMs": 15900, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -108.0, "scale": 1.15, "alpha": 1.0, "easing": "EASE_IN_OUT" },
+        { "timeMs": 16600, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -92.0, "scale": 0.92, "alpha": 1.0, "easing": "BOUNCE_OUT" },
+        { "timeMs": 19100, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -92.0, "scale": 0.92, "alpha": 1.0 },
+        { "timeMs": 19600, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -105.0, "scale": 0.7, "alpha": 0.0 }
+      ]
+    },
+    {
+      "id": "sheru_victory_pose",
+      "startMs": 16000,
+      "endMs": 20000,
+      "zIndex": 8,
+      "frames": [
+        "frames/sheru_victory_00.png",
+        "frames/sheru_victory_01.png",
+        "frames/sheru_victory_02.png",
+        "frames/sheru_victory_03.png"
+      ],
+      "fps": 6.0,
+      "playbackMode": "PING_PONG",
+      "widthDp": 94.0,
+      "heightDp": 94.0,
+      "anchorX": 0.5,
+      "anchorY": 1.0,
+      "flipWithSideDir": false,
+      "keyframes": [
+        { "timeMs": 16000, "petXWeight": 1.0, "petYWeight": 1.0, "scale": 1.0, "alpha": 1.0 },
+        { "timeMs": 17500, "petXWeight": 1.0, "petYWeight": 1.0, "scale": 1.08, "alpha": 1.0, "easing": "OVERSHOOT" },
+        { "timeMs": 20000, "petXWeight": 1.0, "petYWeight": 1.0, "scale": 1.06, "alpha": 1.0 }
+      ]
+    }
+  ],
+  "particleCues": [
+    {
+      "id": "command_sparks",
+      "type": "SPARK",
+      "startMs": 200,
+      "endMs": 2700,
+      "zIndex": 10,
+      "ratePerSec": 14.0,
+      "burstCount": 12,
+      "petXWeight": 1.0,
+      "petYWeight": 1.0,
+      "dxDp": 0.0,
+      "dyDp": -66.0,
+      "spreadXdp": 26.0,
+      "spreadYdp": 22.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "heli_turbine_smoke",
+      "type": "SMOKE",
+      "startMs": 3200,
+      "endMs": 9600,
+      "zIndex": 2,
+      "ratePerSec": 12.0,
+      "petXWeight": 1.0,
+      "petYWeight": 1.0,
+      "dxDp": 126.0,
+      "dyDp": -92.0,
+      "spreadXdp": 18.0,
+      "spreadYdp": 12.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "heli_rotor_wind",
+      "type": "WIND",
+      "startMs": 6000,
+      "endMs": 10200,
+      "zIndex": 10,
+      "ratePerSec": 18.0,
+      "petXWeight": 1.0,
+      "petYWeight": 1.0,
+      "dxDp": 116.0,
+      "dyDp": -38.0,
+      "spreadXdp": 72.0,
+      "spreadYdp": 18.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "heli_landing_dust",
+      "type": "DUST",
+      "startMs": 7800,
+      "endMs": 9400,
+      "zIndex": 5,
+      "ratePerSec": 12.0,
+      "burstCount": 22,
+      "petXWeight": 1.0,
+      "petYWeight": 1.0,
+      "dxDp": 116.0,
+      "dyDp": -6.0,
+      "spreadXdp": 60.0,
+      "spreadYdp": 10.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "ceremonial_gift_sparks",
+      "type": "SPARK",
+      "startMs": 13100,
+      "endMs": 16400,
+      "zIndex": 11,
+      "ratePerSec": 22.0,
+      "burstCount": 16,
+      "petXWeight": 1.0,
+      "petYWeight": 1.0,
+      "dxDp": 14.0,
+      "dyDp": -76.0,
+      "spreadXdp": 28.0,
+      "spreadYdp": 24.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "victory_golden_aura",
+      "type": "GOLDEN_AURA",
+      "startMs": 16000,
+      "endMs": 20000,
+      "zIndex": 7,
+      "ratePerSec": 4.5,
+      "burstCount": 3,
+      "petXWeight": 1.0,
+      "petYWeight": 1.0,
+      "dxDp": 0.0,
+      "dyDp": -46.0,
+      "spreadXdp": 8.0,
+      "spreadYdp": 8.0,
+      "respectSlowMotion": false
+    },
+    {
+      "id": "victory_money_rain",
+      "type": "MONEY_RAIN",
+      "startMs": 16000,
+      "endMs": 19900,
+      "zIndex": 12,
+      "ratePerSec": 28.0,
+      "screenXWeight": 0.5,
+      "screenYWeight": 0.0,
+      "petXWeight": 0.0,
+      "petYWeight": 0.0,
+      "dxDp": 0.0,
+      "dyDp": -14.0,
+      "spreadXdp": 165.0,
+      "spreadYdp": 12.0,
+      "respectSlowMotion": true
+    },
+    {
+      "id": "victory_coin_rain",
+      "type": "GOLD_COIN",
+      "startMs": 16050,
+      "endMs": 19900,
+      "zIndex": 12,
+      "ratePerSec": 22.0,
+      "burstCount": 18,
+      "screenXWeight": 0.5,
+      "screenYWeight": 0.0,
+      "petXWeight": 0.0,
+      "petYWeight": 0.0,
+      "dxDp": 0.0,
+      "dyDp": -14.0,
+      "spreadXdp": 140.0,
+      "spreadYdp": 10.0,
+      "respectSlowMotion": true
+    }
+  ],
+  "audioCues": [
+    { "id": "whistle", "cueKey": "COMMAND_WHISTLE", "triggerMs": 200, "volume": 0.9 },
+    { "id": "rotor_loop", "cueKey": "HELI_ROTOR", "triggerMs": 2200, "stopAtMs": 10600, "loop": true, "volume": 0.65 },
+    { "id": "land_thud", "cueKey": "HELI_LAND_THUD", "triggerMs": 8000, "volume": 0.95 },
+    { "id": "door_chime", "cueKey": "DOOR_CHIME", "triggerMs": 8500, "volume": 0.85 },
+    { "id": "gift_shimmer", "cueKey": "GIFT_SHIMMER", "triggerMs": 13300, "volume": 0.9 },
+    { "id": "coin_burst", "cueKey": "COIN_BURST", "triggerMs": 16100, "volume": 0.9 },
+    { "id": "victory_fanfare", "cueKey": "VICTORY_FANFARE", "triggerMs": 16300, "volume": 0.95 }
+  ]
+}

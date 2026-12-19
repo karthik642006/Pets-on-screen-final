@@ -25,6 +25,12 @@ data class CommandEvent(
     val action: PetCommandAction
 )
 
+data class EmoteTriggerEvent(
+    val seq: Long,
+    val emoteId: String,
+    val targetPetId: Int = 8
+)
+
 data class PetAppPreferences(
     val onboarded: Boolean = false,
     val enabled: Boolean = false,

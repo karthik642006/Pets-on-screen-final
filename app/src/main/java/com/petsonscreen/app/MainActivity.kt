@@ -177,6 +177,7 @@ private fun PetsOnScreenApp(
 
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val commandEvent by viewModel.commandEvents.collectAsStateWithLifecycle()
+    val emoteEvent by viewModel.emoteEvents.collectAsStateWithLifecycle()
     val canDrawOverlays by viewModel.canDrawOverlays.collectAsStateWithLifecycle()
     val showOverlayDialog by viewModel.showOverlayPermissionDialog.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -424,6 +425,7 @@ private fun PetsOnScreenApp(
                 speed = prefs.speed,
                 scale = prefs.size,
                 commandEvent = commandEvent,
+                emoteEvent = emoteEvent,
                 onNavigateHome = { navigateToTab(Routes.HOME) },
                 onNavigateSettings = { navigateToTab(Routes.SETTINGS) },
                 modifier = Modifier.fillMaxSize()

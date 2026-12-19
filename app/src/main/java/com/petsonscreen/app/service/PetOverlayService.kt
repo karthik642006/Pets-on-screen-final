@@ -36,6 +36,9 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.petsonscreen.app.MainActivity
 import com.petsonscreen.app.data.PetPreferencesRepository
+import com.petsonscreen.app.emote.EmoteController
+import com.petsonscreen.app.emote.EmoteHudState
+import com.petsonscreen.app.emote.EmoteRegistry
 import com.petsonscreen.app.engine.MascotInstance
 import com.petsonscreen.app.engine.TICK_MS
 import com.petsonscreen.app.model.PetAppPreferences
@@ -55,15 +58,24 @@ class PetOverlayService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var repository: PetPreferencesRepository
     private lateinit var windowManager: WindowManager
+    private lateinit var emoteController: EmoteController
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var currentPrefs = PetAppPreferences()
     private var isScreenOn = true
     private var lastCommandSeq = 0L
+    private var lastEmoteSeq = 0L
 
     private val petViews = mutableListOf<OverlayPetEntry>()
     private var quickMenuView: View? = null
     private var quickMenuDismissRunnable: Runnable? = null
+
+    private var emoteCanvasView: EmoteOverlayCanvasView? = null
+    private var emoteHudView: LinearLayout? = null
+    private var emoteTitleText: TextView? = null
+    private var emoteTimerText: TextView? = null
+    private var emoteFpsButton: TextView? = null
+    private var emoteMuteButton: TextView? = null
 
     private data class OverlayPetEntry(
         val mascot: MascotInstance,
@@ -79,17 +91,24 @@ class PetOverlayService : Service() {
             val spritePx = computeSpriteSizePx(currentPrefs.size)
 
             petViews.forEach { entry ->
-                if (entry.params.width != spritePx || entry.params.height != spritePx) {
-                    entry.params.width = spritePx
-                    entry.params.height = spritePx
+                val isEmotePaused = emoteController.isMascotPaused(entry.mascot.instanceKey)
+                val targetVisibility = if (isEmotePaused) View.INVISIBLE else View.VISIBLE
+                if (entry.view.visibility != targetVisibility) {
+                    entry.view.visibility = targetVisibility
                 }
-                entry.mascot.tick(screenW, screenH, spritePx.toFloat(), currentPrefs.speed)
-                entry.params.x = entry.mascot.x.roundToInt()
-                entry.params.y = entry.mascot.y.roundToInt()
-                runCatching {
-                    windowManager.updateViewLayout(entry.view, entry.params)
+                if (!isEmotePaused) {
+                    if (entry.params.width != spritePx || entry.params.height != spritePx) {
+                        entry.params.width = spritePx
+                        entry.params.height = spritePx
+                    }
+                    entry.mascot.tick(screenW, screenH, spritePx.toFloat(), currentPrefs.speed)
+                    entry.params.x = entry.mascot.x.roundToInt()
+                    entry.params.y = entry.mascot.y.roundToInt()
+                    runCatching {
+                        windowManager.updateViewLayout(entry.view, entry.params)
+                    }
+                    entry.view.invalidate()
                 }
-                entry.view.invalidate()
             }
             mainHandler.postDelayed(this, TICK_MS)
         }
@@ -111,6 +130,7 @@ class PetOverlayService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenOn = false
                     mainHandler.removeCallbacks(tickRunnable)
+                    emoteController.cancel(notifyEnded = true)
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     isScreenOn = true
@@ -126,6 +146,15 @@ class PetOverlayService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         isScreenOn = pm.isInteractive
+
+        emoteController = EmoteController(
+            context = this,
+            onInvalidateFrame = { emoteCanvasView?.invalidate() },
+            onEmoteEnded = { _ ->
+                removeEmoteOverlayWindows()
+                petViews.forEach { it.view.visibility = View.VISIBLE }
+            }
+        )
 
         createNotificationChannel()
         val notification = buildNotification()
@@ -145,6 +174,17 @@ class PetOverlayService : Service() {
             addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+
+        serviceScope.launch {
+            emoteController.hudState.collectLatest { state ->
+                if (state.isActive) {
+                    ensureEmoteOverlayWindows()
+                    updateEmoteHud(state)
+                } else {
+                    removeEmoteOverlayWindows()
+                }
+            }
+        }
 
         serviceScope.launch {
             repository.state.collectLatest { prefs ->
@@ -183,7 +223,21 @@ class PetOverlayService : Service() {
                     val screenH = resources.displayMetrics.heightPixels.toFloat()
                     val spritePx = computeSpriteSizePx(currentPrefs.size).toFloat()
                     petViews.forEach { entry ->
-                        entry.mascot.applyCommand(cmd.action, screenW, screenH, spritePx)
+                        if (!emoteController.isMascotPaused(entry.mascot.instanceKey)) {
+                            entry.mascot.applyCommand(cmd.action, screenW, screenH, spritePx)
+                        }
+                    }
+                }
+            }
+        }
+
+        serviceScope.launch {
+            repository.emoteEvents.collectLatest { evt ->
+                if (evt != null && evt.seq > lastEmoteSeq) {
+                    lastEmoteSeq = evt.seq
+                    val targetEntry = petViews.firstOrNull { it.mascot.petId == evt.targetPetId }
+                    if (targetEntry != null) {
+                        launchEmoteOnOverlayEntry(targetEntry, evt.emoteId)
                     }
                 }
             }
@@ -220,6 +274,7 @@ class PetOverlayService : Service() {
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(screenReceiver) }
+        emoteController.release()
         clearOverlayViews()
         serviceScope.cancel()
         super.onDestroy()
@@ -295,8 +350,182 @@ class PetOverlayService : Service() {
         }
     }
 
+    private fun launchEmoteOnOverlayEntry(entry: OverlayPetEntry, emoteId: String) {
+        if (!EmoteRegistry.hasEmotes(entry.mascot.petId) || !Settings.canDrawOverlays(this)) return
+        dismissQuickMenu()
+        val screenW = resources.displayMetrics.widthPixels.toFloat()
+        val screenH = resources.displayMetrics.heightPixels.toFloat()
+        val spritePx = computeSpriteSizePx(currentPrefs.size).toFloat()
+        val density = resources.displayMetrics.density
+        val bounds = MascotInstance.computeBounds(screenW, screenH, spritePx)
+        if (entry.mascot.y < bounds.maxY - spritePx * 0.25f) {
+            entry.mascot.y = bounds.maxY
+        }
+
+        ensureEmoteOverlayWindows()
+        entry.view.visibility = View.INVISIBLE
+        emoteController.startEmote(
+            emoteId = emoteId,
+            mascotInstanceKey = entry.mascot.instanceKey,
+            petId = entry.mascot.petId,
+            anchorProvider = {
+                EmoteController.computeBestSceneAnchor(
+                    screenWidth = screenW,
+                    screenHeight = screenH,
+                    density = density,
+                    petX = entry.mascot.x,
+                    petY = entry.mascot.y,
+                    petSpriteSizePx = spritePx
+                )
+            }
+        )
+    }
+
+    private fun ensureEmoteOverlayWindows() {
+        if (!Settings.canDrawOverlays(this)) return
+        val density = resources.displayMetrics.density
+
+        if (emoteCanvasView == null) {
+            val canvasView = EmoteOverlayCanvasView(this)
+            val canvasParams = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+            }
+            runCatching {
+                windowManager.addView(canvasView, canvasParams)
+                emoteCanvasView = canvasView
+            }
+        }
+
+        if (emoteHudView == null) {
+            val hud = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(
+                    (12 * density).roundToInt(),
+                    (6 * density).roundToInt(),
+                    (8 * density).roundToInt(),
+                    (6 * density).roundToInt()
+                )
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#EE111318"))
+                    cornerRadius = 24f * density
+                    setStroke((1.2f * density).roundToInt(), Color.parseColor("#B68D40"))
+                }
+                elevation = 12f * density
+            }
+
+            val titleCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 0, (10 * density).roundToInt(), 0)
+            }
+            val titleTv = TextView(this).apply {
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            }
+            val timerTv = TextView(this).apply {
+                setTextColor(Color.parseColor("#B68D40"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            }
+            titleCol.addView(titleTv)
+            titleCol.addView(timerTv)
+
+            val minTap = (48 * density).roundToInt()
+
+            val fpsBtn = TextView(this).apply {
+                gravity = Gravity.CENTER
+                minWidth = minTap
+                minHeight = minTap
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding((8 * density).roundToInt(), 0, (8 * density).roundToInt(), 0)
+                setOnClickListener { emoteController.toggleFps() }
+            }
+
+            val muteBtn = TextView(this).apply {
+                gravity = Gravity.CENTER
+                minWidth = minTap
+                minHeight = minTap
+                setTextColor(Color.parseColor("#B68D40"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding((8 * density).roundToInt(), 0, (8 * density).roundToInt(), 0)
+                setOnClickListener { emoteController.toggleMute() }
+            }
+
+            val closeBtn = TextView(this).apply {
+                text = "✕"
+                gravity = Gravity.CENTER
+                minWidth = minTap
+                minHeight = minTap
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setOnClickListener { emoteController.cancel(notifyEnded = true) }
+            }
+
+            hud.addView(titleCol)
+            hud.addView(fpsBtn)
+            hud.addView(muteBtn)
+            hud.addView(closeBtn)
+
+            val hudParams = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = (36 * density).roundToInt()
+            }
+
+            runCatching {
+                windowManager.addView(hud, hudParams)
+                emoteHudView = hud
+                emoteTitleText = titleTv
+                emoteTimerText = timerTv
+                emoteFpsButton = fpsBtn
+                emoteMuteButton = muteBtn
+            }
+        }
+    }
+
+    private fun updateEmoteHud(state: EmoteHudState) {
+        val elapsedSec = (state.elapsedMs / 1000L).coerceAtLeast(0L)
+        val totalSec = (state.durationMs / 1000L).coerceAtLeast(1L)
+        emoteTitleText?.text = state.title
+        emoteTimerText?.text = if (state.isWarming) "Preparing..." else "${elapsedSec}s / ${totalSec}s"
+        emoteFpsButton?.text = if (state.is60Fps) "60 FPS" else "30 FPS"
+        emoteMuteButton?.text = if (state.isMuted) "Muted" else "Sound"
+    }
+
+    private fun removeEmoteOverlayWindows() {
+        emoteCanvasView?.let { v ->
+            runCatching { windowManager.removeView(v) }
+        }
+        emoteCanvasView = null
+
+        emoteHudView?.let { v ->
+            runCatching { windowManager.removeView(v) }
+        }
+        emoteHudView = null
+        emoteTitleText = null
+        emoteTimerText = null
+        emoteFpsButton = null
+        emoteMuteButton = null
+    }
+
     private fun clearOverlayViews() {
         dismissQuickMenu()
+        emoteController.cancel(notifyEnded = false)
+        removeEmoteOverlayWindows()
         petViews.forEach { entry ->
             runCatching { windowManager.removeView(entry.view) }
         }
@@ -306,26 +535,83 @@ class PetOverlayService : Service() {
     private fun showQuickMenuAbove(entry: OverlayPetEntry) {
         dismissQuickMenu()
         val density = resources.displayMetrics.density
-        val menuWidth = (186 * density).roundToInt()
-        val menuHeight = (48 * density).roundToInt()
+        val emotes = EmoteRegistry.emotesForPet(entry.mascot.petId)
+        val menuWidth = ((if (emotes.size >= 3) 276 else if (emotes.isNotEmpty()) 224 else 186) * density).roundToInt()
+        val menuHeight = ((if (emotes.isNotEmpty()) 104 else 48) * density).roundToInt()
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
 
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding((10 * density).roundToInt(), (6 * density).roundToInt(), (10 * density).roundToInt(), (6 * density).roundToInt())
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding((10 * density).roundToInt(), (4 * density).roundToInt(), (10 * density).roundToInt(), (4 * density).roundToInt())
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#111318"))
-                cornerRadius = 24f * density
+                cornerRadius = 22f * density
                 setStroke((1.2f * density).roundToInt(), Color.parseColor("#B68D40"))
             }
             elevation = 10f * density
         }
 
-        fun createButton(label: String, targetRoute: String): TextView {
+        if (emotes.isNotEmpty()) {
+            val emoteRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            emotes.forEachIndexed { idx, catalogEntry ->
+                if (idx > 0) {
+                    emoteRow.addView(
+                        View(this).apply {
+                            setBackgroundColor(Color.parseColor("#353A47"))
+                            layoutParams = LinearLayout.LayoutParams((1 * density).roundToInt(), (18 * density).roundToInt()).apply {
+                                marginStart = (4 * density).roundToInt()
+                                marginEnd = (4 * density).roundToInt()
+                            }
+                        }
+                    )
+                }
+                val shortLabel = when (catalogEntry.id) {
+                    EmoteRegistry.EMOTE_BILLIONAIRES_COMMAND -> "Chopper"
+                    EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE -> "Inferno"
+                    EmoteRegistry.EMOTE_ROYAL_SUPERCAR_SHOWER -> "Supercar"
+                    else -> catalogEntry.title
+                }
+                emoteRow.addView(
+                    TextView(this).apply {
+                        text = shortLabel
+                        gravity = Gravity.CENTER
+                        minHeight = (48 * density).roundToInt()
+                        setTextColor(Color.parseColor("#B68D40"))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        setPadding((10 * density).roundToInt(), (6 * density).roundToInt(), (10 * density).roundToInt(), (6 * density).roundToInt())
+                        setOnClickListener {
+                            launchEmoteOnOverlayEntry(entry, catalogEntry.id)
+                        }
+                    }
+                )
+            }
+            root.addView(emoteRow)
+            root.addView(
+                View(this).apply {
+                    setBackgroundColor(Color.parseColor("#353A47"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        (1 * density).roundToInt()
+                    )
+                }
+            )
+        }
+
+        val navRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        fun createNavButton(label: String, targetRoute: String): TextView {
             return TextView(this).apply {
                 text = label
+                gravity = Gravity.CENTER
+                minHeight = (48 * density).roundToInt()
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setPadding((12 * density).roundToInt(), (6 * density).roundToInt(), (12 * density).roundToInt(), (6 * density).roundToInt())
@@ -348,9 +634,10 @@ class PetOverlayService : Service() {
             }
         }
 
-        container.addView(createButton("Home", MainActivity.TAB_HOME))
-        container.addView(divider)
-        container.addView(createButton("Settings", MainActivity.TAB_SETTINGS))
+        navRow.addView(createNavButton("Home", MainActivity.TAB_HOME))
+        navRow.addView(divider)
+        navRow.addView(createNavButton("Settings", MainActivity.TAB_SETTINGS))
+        root.addView(navRow)
 
         val desiredX = (entry.params.x + entry.params.width / 2 - menuWidth / 2)
             .coerceIn((12 * density).roundToInt(), (screenW - menuWidth - 12 * density).roundToInt().coerceAtLeast(12))
@@ -370,8 +657,8 @@ class PetOverlayService : Service() {
         }
 
         runCatching {
-            windowManager.addView(container, menuParams)
-            quickMenuView = container
+            windowManager.addView(root, menuParams)
+            quickMenuView = root
             val dismissTask = Runnable { dismissQuickMenu() }
             quickMenuDismissRunnable = dismissTask
             mainHandler.postDelayed(dismissTask, 5000L)
@@ -385,6 +672,13 @@ class PetOverlayService : Service() {
             runCatching { windowManager.removeView(view) }
         }
         quickMenuView = null
+    }
+
+    private inner class EmoteOverlayCanvasView(context: Context) : View(context) {
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            emoteController.draw(canvas)
+        }
     }
 
     private inner class PetOverlayView(
@@ -403,6 +697,19 @@ class PetOverlayService : Service() {
         private var lastRawY = 0f
         private var maxDragDistance = 0f
         private var downTimeMs = 0L
+        private var lastTapUpMs = 0L
+        private var longPressTriggered = false
+
+        private val longPressRunnable = Runnable {
+            val tapSlop = 6f * resources.displayMetrics.density
+            if (maxDragDistance < tapSlop && EmoteRegistry.hasEmotes(mascot.petId)) {
+                longPressTriggered = true
+                mascot.endDrag(0f, 0f)
+                petViews.firstOrNull { it.view === this }?.let { entry ->
+                    launchEmoteOnOverlayEntry(entry, EmoteRegistry.EMOTE_BILLIONAIRES_COMMAND)
+                }
+            }
+        }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -428,10 +735,14 @@ class PetOverlayService : Service() {
                     lastRawX = event.rawX
                     lastRawY = event.rawY
                     maxDragDistance = 0f
+                    longPressTriggered = false
                     downTimeMs = SystemClock.uptimeMillis()
                     velocityTracker?.recycle()
                     velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
                     mascot.startDrag()
+                    if (EmoteRegistry.hasEmotes(mascot.petId)) {
+                        mainHandler.postDelayed(longPressRunnable, 450L)
+                    }
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -442,18 +753,25 @@ class PetOverlayService : Service() {
                     lastRawY = event.rawY
                     val totalDist = hypot(event.rawX - downRawX, event.rawY - downRawY)
                     if (totalDist > maxDragDistance) maxDragDistance = totalDist
+                    val tapSlop = 6f * resources.displayMetrics.density
+                    if (maxDragDistance >= tapSlop) {
+                        mainHandler.removeCallbacks(longPressRunnable)
+                    }
 
-                    val screenW = resources.displayMetrics.widthPixels.toFloat()
-                    val screenH = resources.displayMetrics.heightPixels.toFloat()
-                    val spritePx = width.toFloat().coerceAtLeast(64f)
-                    mascot.dragBy(dx, dy, screenW, screenH, spritePx)
-                    params.x = mascot.x.roundToInt()
-                    params.y = mascot.y.roundToInt()
-                    runCatching { windowManager.updateViewLayout(this, params) }
-                    invalidate()
+                    if (!longPressTriggered) {
+                        val screenW = resources.displayMetrics.widthPixels.toFloat()
+                        val screenH = resources.displayMetrics.heightPixels.toFloat()
+                        val spritePx = width.toFloat().coerceAtLeast(64f)
+                        mascot.dragBy(dx, dy, screenW, screenH, spritePx)
+                        params.x = mascot.x.roundToInt()
+                        params.y = mascot.y.roundToInt()
+                        runCatching { windowManager.updateViewLayout(this, params) }
+                        invalidate()
+                    }
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    mainHandler.removeCallbacks(longPressRunnable)
                     velocityTracker?.addMovement(event)
                     velocityTracker?.computeCurrentVelocity(1000)
                     val vx = velocityTracker?.xVelocity ?: 0f
@@ -461,13 +779,24 @@ class PetOverlayService : Service() {
                     velocityTracker?.recycle()
                     velocityTracker = null
 
-                    val elapsed = SystemClock.uptimeMillis() - downTimeMs
-                    val tapSlop = 6f * resources.displayMetrics.density
-                    if (maxDragDistance < tapSlop && elapsed < 400L) {
-                        mascot.endDrag(0f, 0f)
-                        petViews.firstOrNull { it.view === this }?.let { showQuickMenuAbove(it) }
-                    } else {
-                        mascot.endDrag(vx, vy)
+                    if (!longPressTriggered) {
+                        val now = SystemClock.uptimeMillis()
+                        val elapsed = now - downTimeMs
+                        val tapSlop = 6f * resources.displayMetrics.density
+                        if (maxDragDistance < tapSlop && elapsed < 420L) {
+                            mascot.endDrag(0f, 0f)
+                            if (now - lastTapUpMs <= 340L && EmoteRegistry.hasEmotes(mascot.petId)) {
+                                lastTapUpMs = 0L
+                                petViews.firstOrNull { it.view === this }?.let { entry ->
+                                    launchEmoteOnOverlayEntry(entry, EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE)
+                                }
+                            } else {
+                                lastTapUpMs = now
+                                petViews.firstOrNull { it.view === this }?.let { showQuickMenuAbove(it) }
+                            }
+                        } else {
+                            mascot.endDrag(vx, vy)
+                        }
                     }
                     return true
                 }

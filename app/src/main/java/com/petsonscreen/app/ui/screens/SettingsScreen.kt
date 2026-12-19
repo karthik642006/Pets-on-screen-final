@@ -321,7 +321,7 @@ fun SettingsScreen(
                         onValueChange = { commandText = it },
                         placeholder = {
                             Text(
-                                text = "Try: jump, sit, walk, hide, or show",
+                                text = "Try: jump, sit, helicopter, horse ride, or supercar",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = PetColors.SubtleNumbers
                             )

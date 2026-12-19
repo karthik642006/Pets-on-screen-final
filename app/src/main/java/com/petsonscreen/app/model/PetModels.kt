@@ -17,8 +17,25 @@ data class ConversationTurn(
 enum class PetCommandAction {
     WALK,
     JUMP,
-    SIT
+    SIT,
+    DANCE,
+    MOVE_LEFT,
+    MOVE_RIGHT,
+    HOLD,
+    RESUME,
+    STOP,
+    SLEEP,
+    WAKE,
+    SPECIAL_ACTION
 }
+
+data class TtsUtterance(
+    val id: Long,
+    val text: String,
+    val localeTag: String = "en-US",
+    val pitch: Float = 1.0f,
+    val rate: Float = 1.0f
+)
 
 data class CommandEvent(
     val seq: Long,
@@ -42,7 +59,10 @@ data class PetAppPreferences(
     val slots: List<Int?> = listOf(1, 3, 5, null, null, null, null, null, null),
     val imported: List<PetItem> = emptyList(),
     val conversation: List<ConversationTurn> = emptyList(),
-    val surveyAnswer: String? = null
+    val surveyAnswer: String? = null,
+    val petBrainLanguage: String = "en",
+    val userName: String = "",
+    val ringThemeOverride: String = "AUTO"
 ) {
     val allPets: List<PetItem>
         get() = BuiltInPets.list + imported

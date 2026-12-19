@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_TARGET_TAB = "extra_target_tab"
+        const val EXTRA_START_SPEAK = "extra_start_speak"
         const val TAB_HOME = "home"
         const val TAB_SETTINGS = "settings"
     }
@@ -184,6 +185,10 @@ private fun PetsOnScreenApp(
     val collectionPage by viewModel.collectionPage.collectAsStateWithLifecycle()
     val targetSlotIndex by viewModel.targetSlotIndex.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+    val pendingAction by viewModel.pendingConfirmation.collectAsStateWithLifecycle()
+    val lastPetReply by viewModel.lastPetReply.collectAsStateWithLifecycle()
+    var openEmotesPetId by remember { mutableStateOf<Int?>(null) }
+    val speechLocaleTag = remember(prefs.petBrainLanguage) { viewModel.currentSpeechLocaleTag() }
 
     // TextToSpeech engine for Companion Command spoken replies
     var ttsEngine by remember { mutableStateOf<TextToSpeech?>(null) }
@@ -206,10 +211,26 @@ private fun PetsOnScreenApp(
     }
 
     LaunchedEffect(ttsReady) {
-        viewModel.ttsSpeechEvents.collect { reply ->
-            if (ttsReady) {
-                ttsEngine?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "pet_cmd_${System.currentTimeMillis()}")
+        viewModel.ttsSpeechEvents.collect { utterance ->
+            val engine = ttsEngine
+            if (ttsReady && engine != null) {
+                runCatching {
+                    val requestedLocale = Locale.forLanguageTag(utterance.localeTag)
+                    val res = engine.setLanguage(requestedLocale)
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        engine.language = Locale.US
+                    }
+                    engine.setPitch(utterance.pitch.coerceIn(0.6f, 1.5f))
+                    engine.setSpeechRate(utterance.rate.coerceIn(0.6f, 1.4f))
+                    engine.speak(utterance.text, TextToSpeech.QUEUE_FLUSH, null, "pet_cmd_${utterance.id}")
+                }
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.openEmotesEvents.collect { petId ->
+            openEmotesPetId = petId
         }
     }
 
@@ -407,10 +428,17 @@ private fun PetsOnScreenApp(
                     composable(Routes.SETTINGS) {
                         SettingsScreen(
                             prefs = prefs,
+                            pendingAction = pendingAction,
+                            speechLocaleTag = speechLocaleTag,
                             onSpeedChange = viewModel::setSpeed,
                             onSizeChange = viewModel::setSize,
                             onTimeChange = viewModel::setTimeChange,
-                            onSendCommand = viewModel::processCommand,
+                            onLanguageChange = viewModel::setPetBrainLanguage,
+                            onUserNameChange = viewModel::setUserName,
+                            onRingThemeChange = viewModel::setRingThemeOverride,
+                            onConfirmAction = viewModel::confirmPendingAction,
+                            onCancelAction = viewModel::cancelPendingAction,
+                            onSendCommand = { cmd -> viewModel.processCommand(cmd) },
                             onClearConversation = viewModel::clearConversation
                         )
                     }
@@ -426,8 +454,19 @@ private fun PetsOnScreenApp(
                 scale = prefs.size,
                 commandEvent = commandEvent,
                 emoteEvent = emoteEvent,
+                ringThemeOverride = prefs.ringThemeOverride,
+                speechLocaleTag = speechLocaleTag,
+                lastPetReply = lastPetReply,
+                pendingAction = pendingAction,
+                openEmotesPetId = openEmotesPetId,
+                onConsumeOpenEmotes = { openEmotesPetId = null },
+                onConfirmAction = viewModel::confirmPendingAction,
+                onCancelAction = viewModel::cancelPendingAction,
                 onNavigateHome = { navigateToTab(Routes.HOME) },
                 onNavigateSettings = { navigateToTab(Routes.SETTINGS) },
+                onStopPets = { viewModel.setPetsEnabled(false) },
+                onSendCommand = { cmd -> viewModel.processCommand(cmd) },
+                onSendCommandForPet = { cmd, petId -> viewModel.processCommand(cmd, petId) },
                 modifier = Modifier.fillMaxSize()
             )
         }

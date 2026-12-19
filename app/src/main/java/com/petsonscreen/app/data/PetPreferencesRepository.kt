@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.petsonscreen.app.ai.PetBrain
 import com.petsonscreen.app.model.BuiltInPets
 import com.petsonscreen.app.model.CommandEvent
 import com.petsonscreen.app.model.ConversationTurn
@@ -79,7 +80,12 @@ class PetPreferencesRepository private constructor(context: Context) {
             slots = slots,
             imported = imported,
             conversation = conversation,
-            surveyAnswer = prefs.getString(KEY_SURVEY_ANSWER, null)
+            surveyAnswer = prefs.getString(KEY_SURVEY_ANSWER, null),
+            petBrainLanguage = prefs.getString(KEY_BRAIN_LANGUAGE, null)
+                ?.takeIf { code -> PetBrain.SUPPORTED_LOCALES.any { it.code == code } }
+                ?: PetBrain.defaultLanguageForDevice(),
+            userName = prefs.getString(KEY_USER_NAME, "").orEmpty(),
+            ringThemeOverride = prefs.getString(KEY_RING_THEME, "AUTO").orEmpty().ifBlank { "AUTO" }
         )
     }
 
@@ -187,6 +193,28 @@ class PetPreferencesRepository private constructor(context: Context) {
 
     fun clearConversation() {
         prefs.edit().remove(KEY_CONVERSATION).apply()
+        reload()
+    }
+
+    fun setPetBrainLanguage(code: String) {
+        val valid = if (PetBrain.SUPPORTED_LOCALES.any { it.code == code }) code else "en"
+        prefs.edit().putString(KEY_BRAIN_LANGUAGE, valid).apply()
+        reload()
+    }
+
+    fun setUserName(name: String) {
+        prefs.edit().putString(KEY_USER_NAME, name.trim().take(40)).apply()
+        reload()
+    }
+
+    fun setRingThemeOverride(theme: String) {
+        val normalized = when (theme.uppercase()) {
+            "FLAME", "FIRE" -> "FLAME"
+            "FROST", "ICE" -> "FROST"
+            "FLORAL", "FLOWER" -> "FLORAL"
+            else -> "AUTO"
+        }
+        prefs.edit().putString(KEY_RING_THEME, normalized).apply()
         reload()
     }
 
@@ -395,6 +423,9 @@ class PetPreferencesRepository private constructor(context: Context) {
         private const val KEY_EMOTE_SEQ = "emote_seq"
         private const val KEY_EMOTE_ID = "emote_id"
         private const val KEY_EMOTE_PET_ID = "emote_pet_id"
+        private const val KEY_BRAIN_LANGUAGE = "petbrain_language"
+        private const val KEY_USER_NAME = "petbrain_user_name"
+        private const val KEY_RING_THEME = "ring_theme_override"
 
         private val DEFAULT_SLOTS = listOf(1, 3, 5, null, null, null, null, null, null)
         private val SHIME_REGEX = Regex("shime(\\d{1,2})\\.png")

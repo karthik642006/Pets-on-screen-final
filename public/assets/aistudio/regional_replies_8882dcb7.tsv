@@ -1,0 +1,16 @@
+intent	ta	tanglish
+GREETING	வணக்கம்! இன்று என்ன செய்யலாம்?	Vanakkam boss! Innaiku enna pannalam?
+HOW_ARE_YOU	நல்லா இருக்கேன்! நீங்க எப்படி?	Nalla iruken boss! Neenga epdi?
+JOKE	சிங்கம் ஏன் கடிகாரம் போட்டது? நேரத்துக்கு கர்ஜிக்க!	Singam yen watch potuchu? Time ku garjikka!
+ENCOURAGEMENT	ஒவ்வொரு அடியாக முன்னேறுங்கள். உங்களால் முடியும்!	Oru step ah munnerunga boss. Ungalala mudiyum!
+SAD	உங்களுக்கு கஷ்டமாக இருக்கிறது போல. பேசலாமா?	Ungalukku kashtama irukku pola. Pesalama?
+HAPPY	அருமை! ரொம்ப சந்தோஷம்!	Semma news boss! Romba happy!
+THANKS	பரவாயில்லை!	Parava illa boss!
+GOODBYE	பிறகு சந்திப்போம்!	Appuram pesalam boss!
+IDENTITY	நான் {pet}. உங்கள் திரை நண்பன்.	Naan {pet}, unga screen nanban.
+RECALL_NAME	உங்கள் பெயர் {user}.	Unga peru {user}.
+NO_NAME	உங்கள் பெயர் இன்னும் தெரியவில்லை.	Unga peru innum theriyala.
+CAPABILITIES	என்னால் நடக்கலாம், ஆடலாம், எமோட்களை காட்டலாம்.	Ennala nadakka, dance aada, emote kaata mudiyum.
+UNKNOWN	புரியவில்லை. வேறு விதமாக சொல்லுங்கள்.	Puriyala boss. Vera madhiri sollunga.
+OK	சரி.	Sari boss.
+CONFIRM	நீங்கள் சொல்வது இதுதானா: {command}?	Neenga solradhu idhu dhaana: {command}?

@@ -1,0 +1,41 @@
+locale	intent	text
+hi	DANCE	मेरे लिए नाचो
+hi	EMOTE_CAR	अपनी सुनहरी कार लाओ
+hi	THEME_ICE	बर्फ का घेरा लगाओ
+hi	UNKNOWN	ट्रेन टिकट बुक करो
+es	DANCE	baila para mí
+es	EMOTE_CAR	muestra tu coche dorado
+es	THEME_ICE	pon el anillo de hielo
+es	UNKNOWN	reserva un vuelo
+fr	DANCE	danse pour moi
+fr	EMOTE_CAR	fais venir ta voiture dorée
+fr	THEME_ICE	active le mode glace
+fr	UNKNOWN	réserve un billet d’avion
+de	DANCE	tanze für mich
+de	EMOTE_CAR	zeige dein goldenes auto
+de	THEME_ICE	mach den eisring an
+de	UNKNOWN	buche einen flug
+pt	DANCE	dance para mim
+pt	EMOTE_CAR	mostre seu carro dourado
+pt	THEME_ICE	ative o anel de gelo
+pt	UNKNOWN	reserve um voo
+ar	DANCE	ارقص لي
+ar	EMOTE_CAR	أظهر سيارتك الذهبية
+ar	THEME_ICE	غير الحلقة إلى الجليد
+ar	UNKNOWN	احجز تذكرة طيران
+ja	DANCE	ダンスして
+ja	EMOTE_CAR	金色の車を見せて
+ja	THEME_ICE	氷の輪に変えて
+ja	UNKNOWN	飛行機を予約して
+zh	DANCE	给我跳个舞
+zh	EMOTE_CAR	展示你的金色跑车
+zh	THEME_ICE	换成冰霜光环
+zh	UNKNOWN	预订一张机票
+ko	DANCE	나를 위해 춤춰
+ko	EMOTE_CAR	황금 자동차 가져와
+ko	THEME_ICE	얼음 링 켜 줘
+ko	UNKNOWN	비행기 표 예약해
+id	DANCE	menarilah untukku
+id	EMOTE_CAR	tunjukkan mobil emasmu
+id	THEME_ICE	aktifkan cincin es
+id	UNKNOWN	pesan tiket pesawat

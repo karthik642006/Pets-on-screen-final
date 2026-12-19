@@ -48,8 +48,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -67,12 +69,16 @@ import com.petsonscreen.app.emote.EmoteController
 import com.petsonscreen.app.emote.EmoteHudState
 import com.petsonscreen.app.emote.EmoteRegistry
 import com.petsonscreen.app.engine.MascotInstance
+import com.petsonscreen.app.engine.MascotState
+import com.petsonscreen.app.engine.SpriteEdgeAlign
 import com.petsonscreen.app.engine.TICK_MS
 import com.petsonscreen.app.model.CommandEvent
 import com.petsonscreen.app.model.EmoteTriggerEvent
+import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.sprites.PetSpriteCache
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.PetColors
+import com.petsonscreen.app.viewmodel.PendingBrainAction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -85,26 +91,45 @@ fun PetSpriteFrame(
     petId: Int,
     frameIndex: Int,
     facingRight: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    targetSizePx: Int = 256,
+    edgeAlign: SpriteEdgeAlign = SpriteEdgeAlign.NONE
 ) {
     val context = LocalContext.current
-    val imageBitmap = remember(petId, frameIndex) {
-        PetSpriteCache.getComposeFrame(context, petId, frameIndex)
+    val imageBitmap = remember(petId, frameIndex, targetSizePx) {
+        PetSpriteCache.getComposeFrame(context, petId, frameIndex, targetSizePx)
+    }
+    val contentBounds = remember(petId, frameIndex) {
+        PetSpriteCache.getContentBounds(context, petId, frameIndex)
     }
     Canvas(modifier = modifier) {
         val dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
-        if (facingRight) {
-            scale(scaleX = -1f, scaleY = 1f) {
+        val shiftX = when (edgeAlign) {
+            SpriteEdgeAlign.LEFT_WALL -> -(contentBounds.leftFrac * size.width)
+            SpriteEdgeAlign.RIGHT_WALL -> +(contentBounds.leftFrac * size.width)
+            else -> 0f
+        }
+        val shiftY = when (edgeAlign) {
+            SpriteEdgeAlign.CEILING -> -(contentBounds.topFrac * size.height)
+            SpriteEdgeAlign.FLOOR -> +((1f - contentBounds.bottomFrac) * size.height)
+            else -> 0f
+        }
+        translate(left = shiftX, top = shiftY) {
+            if (facingRight) {
+                scale(scaleX = -1f, scaleY = 1f) {
+                    drawImage(
+                        image = imageBitmap,
+                        dstSize = dstSize,
+                        filterQuality = FilterQuality.High
+                    )
+                }
+            } else {
                 drawImage(
                     image = imageBitmap,
-                    dstSize = dstSize
+                    dstSize = dstSize,
+                    filterQuality = FilterQuality.High
                 )
             }
-        } else {
-            drawImage(
-                image = imageBitmap,
-                dstSize = dstSize
-            )
         }
     }
 }
@@ -329,8 +354,19 @@ fun LivePetPlaygroundStage(
     commandEvent: CommandEvent? = null,
     emoteEvent: EmoteTriggerEvent? = null,
     localEmoteTrigger: EmoteTriggerEvent? = null,
+    ringThemeOverride: String = "AUTO",
+    speechLocaleTag: String = "en-US",
+    lastPetReply: String? = null,
+    pendingAction: PendingBrainAction? = null,
+    openEmotesPetId: Int? = null,
+    onConsumeOpenEmotes: () -> Unit = {},
+    onConfirmAction: () -> Unit = {},
+    onCancelAction: () -> Unit = {},
     onNavigateHome: () -> Unit = {},
     onNavigateSettings: () -> Unit = {},
+    onStopPets: () -> Unit = {},
+    onSendCommand: (String) -> Unit = {},
+    onSendCommandForPet: ((String, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -342,8 +378,13 @@ fun LivePetPlaygroundStage(
     val tapSlopPx = with(density) { 6.dp.toPx() }.coerceAtLeast(6f)
 
     BoxWithConstraints(modifier = modifier) {
-        val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(spriteSizePx + 1f)
-        val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(spriteSizePx + 1f)
+        val rawWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(64f)
+        val rawHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(64f)
+        val maxStageSpritePx = (minOf(rawWidthPx, rawHeightPx) * 0.48f).coerceAtLeast(64f)
+        val effectiveSpritePx = spriteSizePx.coerceIn(64f, maxStageSpritePx)
+        val effectiveSpriteDp = with(density) { effectiveSpritePx.toDp() }
+        val widthPx = rawWidthPx
+        val heightPx = rawHeightPx
 
         val mascots = remember(petIds) {
             mutableStateListOf<MascotInstance>().apply {
@@ -359,7 +400,17 @@ fun LivePetPlaygroundStage(
         var tickCounter by remember { mutableIntStateOf(0) }
         var emoteRenderTick by remember { mutableIntStateOf(0) }
         var activeMenuKey by remember { mutableStateOf<String?>(null) }
+        var emotePickerKey by remember { mutableStateOf<String?>(null) }
+        var speakOverlayKey by remember { mutableStateOf<String?>(null) }
         val lastTapTimes = remember { mutableStateMapOf<String, Long>() }
+
+        LaunchedEffect(activeMenuKey, emotePickerKey, speakOverlayKey) {
+            mascots.forEach { m ->
+                m.isRingOpen = (m.instanceKey == activeMenuKey ||
+                    m.instanceKey == emotePickerKey ||
+                    m.instanceKey == speakOverlayKey)
+            }
+        }
 
         val emoteController = remember(context) {
             EmoteController(
@@ -377,8 +428,8 @@ fun LivePetPlaygroundStage(
         fun launchEmoteFor(mascot: MascotInstance, emoteId: String) {
             if (!EmoteRegistry.hasEmotes(mascot.petId)) return
             activeMenuKey = null
-            val bounds = MascotInstance.computeBounds(widthPx, heightPx, spriteSizePx)
-            if (mascot.y < bounds.maxY - spriteSizePx * 0.25f) {
+            val bounds = MascotInstance.computeBounds(widthPx, heightPx, effectiveSpritePx)
+            if (mascot.y < bounds.maxY - effectiveSpritePx * 0.25f) {
                 mascot.y = bounds.maxY
             }
             emoteController.startEmote(
@@ -392,24 +443,21 @@ fun LivePetPlaygroundStage(
                         density = densityPx,
                         petX = mascot.x,
                         petY = mascot.y,
-                        petSpriteSizePx = spriteSizePx
+                        petSpriteSizePx = effectiveSpritePx
                     )
                 }
             )
         }
 
         LaunchedEffect(activeMenuKey) {
-            if (activeMenuKey != null) {
-                delay(5000L)
-                activeMenuKey = null
-            }
+            // Keep ring open until user picks an action or taps outside
         }
 
         LaunchedEffect(commandEvent?.seq) {
             val evt = commandEvent ?: return@LaunchedEffect
             mascots.forEach { m ->
                 if (!emoteController.isMascotPaused(m.instanceKey)) {
-                    m.applyCommand(evt.action, widthPx, heightPx, spriteSizePx)
+                    m.applyCommand(evt.action, widthPx, heightPx, effectiveSpritePx)
                 }
             }
         }
@@ -426,11 +474,24 @@ fun LivePetPlaygroundStage(
             launchEmoteFor(target, evt.emoteId)
         }
 
-        LaunchedEffect(petIds, widthPx, heightPx, speed, spriteSizePx) {
+        LaunchedEffect(openEmotesPetId) {
+            val petId = openEmotesPetId ?: return@LaunchedEffect
+            val target = mascots.firstOrNull { it.petId == petId } ?: mascots.firstOrNull()
+            if (target != null) {
+                activeMenuKey = null
+                speakOverlayKey = null
+                emotePickerKey = target.instanceKey
+            }
+            onConsumeOpenEmotes()
+        }
+
+        LaunchedEffect(petIds, widthPx, heightPx, speed, effectiveSpritePx) {
+            mascots.forEach { it.clampToBounds(widthPx, heightPx, effectiveSpritePx) }
             while (isActive) {
                 mascots.forEach { mascot ->
                     if (!emoteController.isMascotPaused(mascot.instanceKey)) {
-                        mascot.tick(widthPx, heightPx, spriteSizePx, speed)
+                        mascot.tick(widthPx, heightPx, effectiveSpritePx, speed)
+                        mascot.clampToBounds(widthPx, heightPx, effectiveSpritePx)
                     }
                 }
                 tickCounter++
@@ -449,10 +510,10 @@ fun LivePetPlaygroundStage(
                     Box(
                         modifier = Modifier
                             .offset { IntOffset(mascot.x.roundToInt(), mascot.y.roundToInt()) }
-                            .size(spriteSizeDp)
+                            .size(effectiveSpriteDp)
                             .then(
                                 if (interactive) {
-                                    Modifier.pointerInput(mascot.instanceKey, widthPx, heightPx, spriteSizePx) {
+                                    Modifier.pointerInput(mascot.instanceKey, widthPx, heightPx, effectiveSpritePx) {
                                         awaitPointerEventScope {
                                             while (true) {
                                                 val down = awaitPointerEvent().changes.firstOrNull { it.pressed } ?: continue
@@ -516,7 +577,7 @@ fun LivePetPlaygroundStage(
                                                         longPressJob?.cancel()
                                                     }
                                                     if (!longPressTriggered) {
-                                                        mascot.dragBy(delta.x, delta.y, widthPx, heightPx, spriteSizePx)
+                                                        mascot.dragBy(delta.x, delta.y, widthPx, heightPx, effectiveSpritePx)
                                                     }
                                                     change.consume()
                                                 }
@@ -528,36 +589,128 @@ fun LivePetPlaygroundStage(
                                 }
                             )
                     ) {
-                        PetSpriteFrame(
-                            petId = mascot.petId,
-                            frameIndex = mascot.currentFrameIndex,
-                            facingRight = mascot.facingRight,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        val isHeld = mascot.state == MascotState.HOLD
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (isHeld) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .border(2.dp, PetColors.ChampagneGold, CircleShape)
+                                )
+                            }
+                            PetSpriteFrame(
+                                petId = mascot.petId,
+                                frameIndex = mascot.currentFrameIndex,
+                                facingRight = mascot.facingRight,
+                                targetSizePx = effectiveSpritePx.roundToInt().coerceAtLeast(128),
+                                edgeAlign = mascot.edgeAlign(),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
+            }
 
-                if (interactive && isMenuOpen) {
-                    val emotes = EmoteRegistry.emotesForPet(mascot.petId)
-                    val menuW = with(density) { (if (emotes.size >= 3) 268.dp else if (emotes.isNotEmpty()) 210.dp else 176.dp).toPx() }
-                    val menuH = with(density) { (if (emotes.isNotEmpty()) 104.dp else 54.dp).toPx() }
-                    val mx = (mascot.x + spriteSizePx * 0.5f - menuW * 0.5f)
-                        .coerceIn(8f, (widthPx - menuW - 8f).coerceAtLeast(8f))
-                    val my = (mascot.y - menuH - 8f)
-                        .coerceIn(8f, (heightPx - menuH - 8f).coerceAtLeast(8f))
-                    PetQuickMenuPopup(
-                        visible = true,
-                        emotes = emotes,
-                        onPlayEmote = { emoteId -> launchEmoteFor(mascot, emoteId) },
-                        onNavigateHome = {
-                            activeMenuKey = null
-                            onNavigateHome()
+            // Radial Action Ring overlay centered on selected character
+            if (interactive && activeMenuKey != null) {
+                val target = mascots.firstOrNull { it.instanceKey == activeMenuKey }
+                if (target != null && !emoteController.isMascotPaused(target.instanceKey)) {
+                    CharacterActionRing(
+                        petId = target.petId,
+                        centerX = target.x + effectiveSpritePx * 0.5f,
+                        centerY = target.y + effectiveSpritePx * 0.5f,
+                        stageWidthPx = widthPx,
+                        stageHeightPx = heightPx,
+                        ringThemeOverride = ringThemeOverride,
+                        onAction = { action ->
+                            when (action) {
+                                RingAction.EMOTE -> {
+                                    activeMenuKey = null
+                                    emotePickerKey = target.instanceKey
+                                }
+                                RingAction.HOLD -> {
+                                    activeMenuKey = null
+                                    target.enterHold()
+                                    tickCounter++
+                                }
+                                RingAction.STOP -> {
+                                    activeMenuKey = null
+                                    target.isRingOpen = false
+                                    onStopPets()
+                                }
+                                RingAction.SETTINGS -> {
+                                    activeMenuKey = null
+                                    target.isRingOpen = false
+                                    onNavigateSettings()
+                                }
+                                RingAction.SPEAK -> {
+                                    activeMenuKey = null
+                                    speakOverlayKey = target.instanceKey
+                                }
+                            }
                         },
-                        onNavigateSettings = {
+                        onDismiss = {
                             activeMenuKey = null
-                            onNavigateSettings()
+                            target.isRingOpen = false
+                        }
+                    )
+                }
+            }
+
+            // Emote options picker for any character
+            if (interactive && emotePickerKey != null) {
+                val target = mascots.firstOrNull { it.instanceKey == emotePickerKey }
+                if (target != null) {
+                    EmotePickerCard(
+                        petId = target.petId,
+                        ringThemeOverride = ringThemeOverride,
+                        onSelectEmote = { option ->
+                            emotePickerKey = null
+                            target.isRingOpen = false
+                            if (option.isCinematic) {
+                                launchEmoteFor(target, option.id)
+                            } else {
+                                when (option.id) {
+                                    "action_jump" -> target.applyCommand(PetCommandAction.JUMP, widthPx, heightPx, effectiveSpritePx)
+                                    "action_walk" -> target.applyCommand(PetCommandAction.WALK, widthPx, heightPx, effectiveSpritePx)
+                                    "action_sit" -> target.applyCommand(PetCommandAction.SIT, widthPx, heightPx, effectiveSpritePx)
+                                    "action_special" -> target.triggerSpecialAction(useSecondary = false)
+                                    "action_special2" -> target.triggerSpecialAction(useSecondary = true)
+                                }
+                                tickCounter++
+                            }
                         },
-                        modifier = Modifier.offset { IntOffset(mx.roundToInt(), my.roundToInt()) }
+                        onDismiss = {
+                            emotePickerKey = null
+                            target.isRingOpen = false
+                        }
+                    )
+                }
+            }
+
+            // Live Speak overlay for voice/text communication
+            if (interactive && speakOverlayKey != null) {
+                val target = mascots.firstOrNull { it.instanceKey == speakOverlayKey }
+                if (target != null) {
+                    SpeakOverlayCard(
+                        petId = target.petId,
+                        ringThemeOverride = ringThemeOverride,
+                        speechLocaleTag = speechLocaleTag,
+                        lastReply = lastPetReply,
+                        pendingAction = pendingAction,
+                        onConfirmAction = onConfirmAction,
+                        onCancelAction = onCancelAction,
+                        onSendSpokenText = { spoken ->
+                            if (onSendCommandForPet != null) {
+                                onSendCommandForPet(spoken, target.petId)
+                            } else {
+                                onSendCommand(spoken)
+                            }
+                        },
+                        onDismiss = {
+                            speakOverlayKey = null
+                            target.isRingOpen = false
+                        }
                     )
                 }
             }
@@ -594,8 +747,19 @@ fun InAppPetOverlay(
     scale: Float,
     commandEvent: CommandEvent?,
     emoteEvent: EmoteTriggerEvent? = null,
+    ringThemeOverride: String = "AUTO",
+    speechLocaleTag: String = "en-US",
+    lastPetReply: String? = null,
+    pendingAction: PendingBrainAction? = null,
+    openEmotesPetId: Int? = null,
+    onConsumeOpenEmotes: () -> Unit = {},
+    onConfirmAction: () -> Unit = {},
+    onCancelAction: () -> Unit = {},
     onNavigateHome: () -> Unit,
     onNavigateSettings: () -> Unit,
+    onStopPets: () -> Unit = {},
+    onSendCommand: (String) -> Unit = {},
+    onSendCommandForPet: ((String, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (petIds.isEmpty()) return
@@ -606,8 +770,19 @@ fun InAppPetOverlay(
         scale = scale,
         commandEvent = commandEvent,
         emoteEvent = emoteEvent,
+        ringThemeOverride = ringThemeOverride,
+        speechLocaleTag = speechLocaleTag,
+        lastPetReply = lastPetReply,
+        pendingAction = pendingAction,
+        openEmotesPetId = openEmotesPetId,
+        onConsumeOpenEmotes = onConsumeOpenEmotes,
+        onConfirmAction = onConfirmAction,
+        onCancelAction = onCancelAction,
         onNavigateHome = onNavigateHome,
         onNavigateSettings = onNavigateSettings,
+        onStopPets = onStopPets,
+        onSendCommand = onSendCommand,
+        onSendCommandForPet = onSendCommandForPet,
         modifier = modifier.fillMaxSize()
     )
 }

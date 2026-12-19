@@ -5,13 +5,17 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.petsonscreen.app.ai.PetBrain
+import com.petsonscreen.app.ai.PetBrainAction
 import com.petsonscreen.app.data.PetPreferencesRepository
 import com.petsonscreen.app.emote.EmoteRegistry
 import com.petsonscreen.app.model.CommandEvent
 import com.petsonscreen.app.model.EmoteTriggerEvent
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.PetCommandAction
+import com.petsonscreen.app.model.TtsUtterance
 import com.petsonscreen.app.service.PetOverlayService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -19,12 +23,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface UiNavCommand {
     data object OpenHome : UiNavCommand
     data object OpenCollection : UiNavCommand
     data object OpenSettings : UiNavCommand
 }
+
+data class PendingBrainAction(
+    val id: Long,
+    val intent: String,
+    val action: PetBrainAction,
+    val label: String,
+    val prompt: String,
+    val targetPetId: Int,
+    val language: String
+)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -58,8 +73,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _navEvents = MutableSharedFlow<UiNavCommand>(extraBufferCapacity = 4)
     val navEvents: SharedFlow<UiNavCommand> = _navEvents.asSharedFlow()
 
-    private val _ttsSpeechEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val ttsSpeechEvents: SharedFlow<String> = _ttsSpeechEvents.asSharedFlow()
+    private val _ttsSpeechEvents = MutableSharedFlow<TtsUtterance>(extraBufferCapacity = 4)
+    val ttsSpeechEvents: SharedFlow<TtsUtterance> = _ttsSpeechEvents.asSharedFlow()
+
+    private val _openEmotesEvents = MutableSharedFlow<Int>(extraBufferCapacity = 2)
+    val openEmotesEvents: SharedFlow<Int> = _openEmotesEvents.asSharedFlow()
+
+    private val _pendingConfirmation = MutableStateFlow<PendingBrainAction?>(null)
+    val pendingConfirmation: StateFlow<PendingBrainAction?> = _pendingConfirmation.asStateFlow()
+
+    private val _lastPetReply = MutableStateFlow<String?>(null)
+    val lastPetReply: StateFlow<String?> = _lastPetReply.asStateFlow()
+
+    private val _brainReady = MutableStateFlow(false)
+    val brainReady: StateFlow<Boolean> = _brainReady.asStateFlow()
+
+    @Volatile
+    private var petBrain: PetBrain? = null
+
+    init {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.Default) {
+                runCatching { PetBrain(getApplication()) }.getOrNull()
+            }
+            petBrain = loaded
+            _brainReady.value = loaded != null
+        }
+    }
 
     fun refreshOverlayPermission() {
         val granted = Settings.canDrawOverlays(getApplication())
@@ -115,6 +155,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTimeChange(minutes: Int) {
         repository.setTimeChange(minutes)
+    }
+
+    fun setPetBrainLanguage(code: String) {
+        repository.setPetBrainLanguage(code)
+    }
+
+    fun setUserName(name: String) {
+        repository.setUserName(name)
+    }
+
+    fun setRingThemeOverride(theme: String) {
+        repository.setRingThemeOverride(theme)
     }
 
     fun beginSlotSelection(slotIndex: Int) {
@@ -180,6 +232,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearConversation() {
+        _lastPetReply.value = null
+        _pendingConfirmation.value = null
         repository.clearConversation()
     }
 
@@ -187,76 +241,276 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.dispatchEmote(emoteId, petId)
     }
 
-    fun processCommand(rawText: String) {
+    fun currentSpeechLocaleTag(): String {
+        val lang = preferences.value.petBrainLanguage
+        return petBrain?.speechLocaleTag(lang)
+            ?: PetBrain.SUPPORTED_LOCALES.firstOrNull { it.code == lang }?.bcp47
+            ?: "en-US"
+    }
+
+    /** Executes a previously ML-proposed action ONLY after an explicit user confirmation tap. */
+    fun confirmPendingAction() {
+        val pending = _pendingConfirmation.value ?: return
+        _pendingConfirmation.value = null
+        val brain = petBrain
+        val outcome = executeBrainAction(pending.intent, pending.action, pending.targetPetId)
+        val reply = outcome.message
+        _lastPetReply.value = reply
+        repository.appendConversation("Confirm: ${pending.label}", reply)
+        emitSpeech(reply, pending.language, pending.targetPetId, brain)
+    }
+
+    fun cancelPendingAction() {
+        val pending = _pendingConfirmation.value ?: return
+        _pendingConfirmation.value = null
+        val reply = "Okay, cancelled."
+        _lastPetReply.value = reply
+        repository.appendConversation("Cancel: ${pending.label}", reply)
+    }
+
+    fun processCommand(rawText: String, targetPetId: Int? = null) {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return
-        val lower = trimmed.lowercase()
 
-        val reply: String = when {
-            containsAny(lower, "supercar", "lamborghini", "lambo", "car", "flower", "flowers", "petal", "shower") -> {
-                repository.dispatchEmote(EmoteRegistry.EMOTE_ROYAL_SUPERCAR_SHOWER, 8)
-                "Launching the Royal Supercar & 3-Chopper Flower Shower for Sheru Bhai!"
-            }
-            containsAny(lower, "helicopter", "billionaire", "chopper", "panther", "command") -> {
-                repository.dispatchEmote(EmoteRegistry.EMOTE_BILLIONAIRES_COMMAND, 8)
-                "Executing Billionaire's Command for Sheru Bhai!"
-            }
-            containsAny(lower, "horse", "stallion", "inferno", "ride", "raid") -> {
-                repository.dispatchEmote(EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE, 8)
-                "Summoning the Royal Inferno Stallion for Sheru Bhai!"
-            }
-            containsAny(lower, "walk", "move", "run") -> {
-                repository.dispatchPetCommand(PetCommandAction.WALK)
-                "Your companions are now walking across the screen."
-            }
-            containsAny(lower, "jump", "hop") -> {
-                repository.dispatchPetCommand(PetCommandAction.JUMP)
-                "Up they go! Companions are jumping."
-            }
-            containsAny(lower, "sit", "rest") -> {
-                repository.dispatchPetCommand(PetCommandAction.SIT)
-                "Companions settled down to sit and rest."
-            }
-            containsAny(lower, "hide", "disappear") -> {
-                if (preferences.value.enabled) {
-                    repository.setPetsHidden(true)
-                    PetOverlayService.syncServiceState(getApplication(), repository.state.value)
+        viewModelScope.launch {
+            val prefs = preferences.value
+            val activePetId = targetPetId
+                ?: prefs.slots.firstOrNull { it != null }
+                ?: 8
+            val activePetName = prefs.findPet(activePetId)?.name ?: "Sheru Bhai"
+            val language = prefs.petBrainLanguage
+
+            val brain = petBrain ?: withContext(Dispatchers.Default) {
+                runCatching { PetBrain(getApplication()) }.getOrNull().also {
+                    petBrain = it
+                    _brainReady.value = it != null
                 }
-                "Companions tucked away out of sight."
             }
-            containsAny(lower, "show", "appear") -> {
-                if (!preferences.value.enabled) {
+
+            if (brain == null) {
+                val fallbackReply = "Local companion model is still loading. Please try again."
+                _lastPetReply.value = fallbackReply
+                repository.appendConversation(trimmed, fallbackReply)
+                return@launch
+            }
+
+            val lower = trimmed.lowercase()
+            // Preserve quick host screen navigation shortcuts when not handled by PetBrain aliases
+            if (lower == "home" || lower == "open home") {
+                _pendingConfirmation.value = null
+                _navEvents.tryEmit(UiNavCommand.OpenHome)
+                val reply = "Opening Home roster."
+                _lastPetReply.value = reply
+                repository.appendConversation(trimmed, reply)
+                emitSpeech(reply, language, activePetId, brain)
+                return@launch
+            }
+            if (lower == "collection" || lower == "open collection") {
+                _pendingConfirmation.value = null
+                _navEvents.tryEmit(UiNavCommand.OpenCollection)
+                val reply = "Opening Companion Collection."
+                _lastPetReply.value = reply
+                repository.appendConversation(trimmed, reply)
+                emitSpeech(reply, language, activePetId, brain)
+                return@launch
+            }
+            if (lower == "show" || lower == "show pets") {
+                _pendingConfirmation.value = null
+                if (!prefs.enabled) {
                     setPetsEnabled(true)
                 } else {
                     repository.setPetsHidden(false)
                     PetOverlayService.syncServiceState(getApplication(), repository.state.value)
                 }
-                "Your companions are back on screen."
+                val reply = "Your companions are back on screen."
+                _lastPetReply.value = reply
+                repository.appendConversation(trimmed, reply)
+                emitSpeech(reply, language, activePetId, brain)
+                return@launch
             }
-            containsAny(lower, "home") -> {
-                _navEvents.tryEmit(UiNavCommand.OpenHome)
-                "Opening Home roster."
+            if (lower == "hide" || lower == "hide pets") {
+                _pendingConfirmation.value = null
+                if (prefs.enabled) {
+                    repository.setPetsHidden(true)
+                    PetOverlayService.syncServiceState(getApplication(), repository.state.value)
+                }
+                val reply = "Companions tucked away out of sight."
+                _lastPetReply.value = reply
+                repository.appendConversation(trimmed, reply)
+                emitSpeech(reply, language, activePetId, brain)
+                return@launch
             }
-            containsAny(lower, "collection") -> {
-                _navEvents.tryEmit(UiNavCommand.OpenCollection)
-                "Opening Companion Collection."
-            }
-            containsAny(lower, "settings") -> {
-                _navEvents.tryEmit(UiNavCommand.OpenSettings)
-                "You are in Settings."
-            }
-            else -> {
-                "Try saying or typing: walk, jump, sit, helicopter, horse ride, hide, or show."
-            }
-        }
 
-        repository.appendConversation(trimmed, reply)
-        _ttsSpeechEvents.tryEmit(reply)
+            val turn = withContext(Dispatchers.Default) {
+                brain.respond(
+                    text = trimmed,
+                    petName = activePetName,
+                    userName = prefs.userName.ifBlank { null },
+                    language = language
+                )
+            }
+
+            val reply: String = when {
+                turn.action != null && turn.requiresConfirmation -> {
+                    val label = brain.localizedActionLabel(turn.intent, language)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: (turn.action.id.ifBlank { turn.action.type }).replace('_', ' ')
+                    _pendingConfirmation.value = PendingBrainAction(
+                        id = System.currentTimeMillis(),
+                        intent = turn.intent,
+                        action = turn.action,
+                        label = label,
+                        prompt = turn.reply,
+                        targetPetId = activePetId,
+                        language = language
+                    )
+                    turn.reply
+                }
+                turn.action != null -> {
+                    _pendingConfirmation.value = null
+                    val outcome = executeBrainAction(turn.intent, turn.action, activePetId)
+                    if (outcome.succeeded) turn.reply else outcome.message
+                }
+                else -> {
+                    _pendingConfirmation.value = null
+                    turn.reply
+                }
+            }
+
+            _lastPetReply.value = reply
+            repository.appendConversation(trimmed, reply)
+            emitSpeech(reply, language, activePetId, brain)
+        }
     }
 
-    private fun containsAny(text: String, vararg keywords: String): Boolean {
-        return keywords.any { kw ->
-            Regex("\\b${Regex.escape(kw)}\\b").containsMatchIn(text) || text.contains(kw)
+    private data class ActionOutcome(val succeeded: Boolean, val message: String)
+
+    private fun executeBrainAction(
+        intent: String,
+        action: PetBrainAction,
+        targetPetId: Int
+    ): ActionOutcome {
+        return when (intent) {
+            "DANCE" -> {
+                repository.dispatchPetCommand(PetCommandAction.DANCE)
+                ActionOutcome(true, "Dancing now!")
+            }
+            "JUMP" -> {
+                repository.dispatchPetCommand(PetCommandAction.JUMP)
+                ActionOutcome(true, "Jumping high!")
+            }
+            "WALK" -> {
+                repository.dispatchPetCommand(PetCommandAction.WALK)
+                ActionOutcome(true, "Walking across your screen.")
+            }
+            "MOVE_LEFT" -> {
+                repository.dispatchPetCommand(PetCommandAction.MOVE_LEFT)
+                ActionOutcome(true, "Moving left.")
+            }
+            "MOVE_RIGHT" -> {
+                repository.dispatchPetCommand(PetCommandAction.MOVE_RIGHT)
+                ActionOutcome(true, "Moving right.")
+            }
+            "HOLD" -> {
+                repository.dispatchPetCommand(PetCommandAction.HOLD)
+                ActionOutcome(true, "Holding position.")
+            }
+            "RESUME" -> {
+                if (preferences.value.petsHidden) {
+                    repository.setPetsHidden(false)
+                    PetOverlayService.syncServiceState(getApplication(), repository.state.value)
+                }
+                repository.dispatchPetCommand(PetCommandAction.RESUME)
+                ActionOutcome(true, "Moving again!")
+            }
+            "STOP" -> {
+                repository.dispatchPetCommand(PetCommandAction.STOP)
+                if (preferences.value.enabled) {
+                    setPetsEnabled(false)
+                }
+                ActionOutcome(true, "Stopped companions.")
+            }
+            "SLEEP" -> {
+                repository.dispatchPetCommand(PetCommandAction.SLEEP)
+                ActionOutcome(true, "Resting quietly.")
+            }
+            "WAKE" -> {
+                repository.dispatchPetCommand(PetCommandAction.WAKE)
+                ActionOutcome(true, "Awake and ready!")
+            }
+            "EMOTE_HELICOPTER" -> dispatchCinematicEmote(
+                EmoteRegistry.EMOTE_BILLIONAIRES_COMMAND,
+                "Billionaire's Command",
+                targetPetId
+            )
+            "EMOTE_CAR" -> dispatchCinematicEmote(
+                EmoteRegistry.EMOTE_ROYAL_SUPERCAR_SHOWER,
+                "Royal Supercar Shower",
+                targetPetId
+            )
+            "EMOTE_HORSE" -> dispatchCinematicEmote(
+                EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE,
+                "Royal Inferno Ride",
+                targetPetId
+            )
+            "EMOTE_TRANSFORM" -> {
+                repository.dispatchPetCommand(PetCommandAction.SPECIAL_ACTION)
+                ActionOutcome(true, "Playing signature transformation pose!")
+            }
+            "OPEN_EMOTES" -> {
+                _openEmotesEvents.tryEmit(targetPetId)
+                ActionOutcome(true, "Opening your emote menu.")
+            }
+            "OPEN_SETTINGS" -> {
+                _navEvents.tryEmit(UiNavCommand.OpenSettings)
+                ActionOutcome(true, "Opening Settings.")
+            }
+            "THEME_FIRE" -> {
+                repository.setRingThemeOverride("FLAME")
+                ActionOutcome(true, "Switched ring theme to Royal Fire.")
+            }
+            "THEME_ICE" -> {
+                repository.setRingThemeOverride("FROST")
+                ActionOutcome(true, "Switched ring theme to Frost Crystal.")
+            }
+            "THEME_FLOWER" -> {
+                repository.setRingThemeOverride("FLORAL")
+                ActionOutcome(true, "Switched ring theme to Floral Vine.")
+            }
+            else -> ActionOutcome(false, "Action \"${action.type}\" is not supported for this companion.")
         }
+    }
+
+    private fun dispatchCinematicEmote(emoteId: String, title: String, preferredPetId: Int): ActionOutcome {
+        val sheruPetId = 8
+        val sheruActive = preferences.value.slots.contains(sheruPetId)
+        val hasDirectEmote = EmoteRegistry.hasEmotes(preferredPetId)
+        return when {
+            hasDirectEmote -> {
+                repository.dispatchEmote(emoteId, preferredPetId)
+                ActionOutcome(true, "Playing $title!")
+            }
+            sheruActive && preferences.value.enabled && !preferences.value.petsHidden -> {
+                repository.dispatchEmote(emoteId, sheruPetId)
+                ActionOutcome(true, "Playing $title for Sheru Bhai!")
+            }
+            else -> {
+                ActionOutcome(false, "$title is a Sheru Bhai cinematic emote. Add Sheru Bhai to your active screen first.")
+            }
+        }
+    }
+
+    private fun emitSpeech(text: String, language: String, petId: Int, brain: PetBrain?) {
+        val localeTag = brain?.speechLocaleTag(language) ?: "en-US"
+        val profile = brain?.voiceProfile(petId)
+        _ttsSpeechEvents.tryEmit(
+            TtsUtterance(
+                id = System.nanoTime(),
+                text = text,
+                localeTag = localeTag,
+                pitch = profile?.pitch ?: 1.0f,
+                rate = profile?.rate ?: 1.0f
+            )
+        )
     }
 }

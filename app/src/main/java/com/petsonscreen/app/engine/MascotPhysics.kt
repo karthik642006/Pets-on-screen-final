@@ -28,7 +28,16 @@ enum class MascotState {
     SPECIAL2,
     TRIPPING,
     DRAGGING,
-    FLINGING
+    FLINGING,
+    HOLD
+}
+
+enum class SpriteEdgeAlign {
+    NONE,
+    LEFT_WALL,
+    RIGHT_WALL,
+    CEILING,
+    FLOOR
 }
 
 data class SpriteStep(
@@ -51,6 +60,7 @@ class MascotInstance(
     var state: MascotState = MascotState.FALLING
         private set
 
+    var isRingOpen: Boolean = false
     var currentFrameIndex: Int = 3
         private set
 
@@ -72,7 +82,29 @@ class MascotInstance(
     fun startDrag() {
         vx = 0f
         vy = 0f
+        isRingOpen = false
         enterState(MascotState.DRAGGING)
+    }
+
+    fun enterHold() {
+        vx = 0f
+        vy = 0f
+        isRingOpen = false
+        enterState(MascotState.HOLD)
+    }
+
+    fun triggerSpecialAction(useSecondary: Boolean = false) {
+        isRingOpen = false
+        vx = 0f
+        vy = 0f
+        enterState(if (useSecondary) MascotState.SPECIAL2 else MascotState.SPECIAL)
+    }
+
+    fun triggerCreepAction() {
+        isRingOpen = false
+        vx = 0f
+        vy = 0f
+        enterState(MascotState.CREEP)
     }
 
     fun dragBy(dx: Float, dy: Float, playgroundWidth: Float, playgroundHeight: Float, spriteSize: Float) {
@@ -85,6 +117,36 @@ class MascotInstance(
         val bounds = computeBounds(playgroundWidth, playgroundHeight, spriteSize)
         x = (x + dx).coerceIn(bounds.minX, bounds.maxX)
         y = (y + dy).coerceIn(bounds.minY, bounds.maxY)
+    }
+
+    fun clampToBounds(playgroundWidth: Float, playgroundHeight: Float, spriteSize: Float) {
+        if (playgroundWidth <= 0f || playgroundHeight <= 0f || spriteSize <= 0f) return
+        val bounds = computeBounds(playgroundWidth, playgroundHeight, spriteSize)
+        x = x.coerceIn(bounds.minX, bounds.maxX)
+        y = y.coerceIn(bounds.minY, bounds.maxY)
+    }
+
+    fun edgeAlign(): SpriteEdgeAlign = when (state) {
+        MascotState.CLIMB, MascotState.DESCEND ->
+            if (facingRight) SpriteEdgeAlign.RIGHT_WALL else SpriteEdgeAlign.LEFT_WALL
+        MascotState.CLIMB_CEILING -> SpriteEdgeAlign.CEILING
+        MascotState.STAND,
+        MascotState.HOLD,
+        MascotState.WALK,
+        MascotState.BOUNCE,
+        MascotState.CREEP,
+        MascotState.SIT,
+        MascotState.SIT_WITH_LEGS_DOWN,
+        MascotState.SIT_AND_LOOK_UP,
+        MascotState.WINK,
+        MascotState.SIT_AND_DANGLE_LEGS,
+        MascotState.SPECIAL,
+        MascotState.SPECIAL2,
+        MascotState.TRIPPING -> SpriteEdgeAlign.FLOOR
+        MascotState.FALLING,
+        MascotState.JUMP,
+        MascotState.DRAGGING,
+        MascotState.FLINGING -> SpriteEdgeAlign.NONE
     }
 
     fun endDrag(velocityX: Float, velocityY: Float) {
@@ -124,6 +186,56 @@ class MascotInstance(
                 }
                 enterState(MascotState.SIT)
             }
+            PetCommandAction.DANCE -> {
+                if (y < bounds.maxY - 4f) {
+                    y = bounds.maxY
+                }
+                enterState(MascotState.SPECIAL2)
+            }
+            PetCommandAction.MOVE_LEFT -> {
+                if (y < bounds.maxY - 4f) {
+                    y = bounds.maxY
+                }
+                facingRight = false
+                enterState(MascotState.WALK)
+            }
+            PetCommandAction.MOVE_RIGHT -> {
+                if (y < bounds.maxY - 4f) {
+                    y = bounds.maxY
+                }
+                facingRight = true
+                enterState(MascotState.WALK)
+            }
+            PetCommandAction.HOLD, PetCommandAction.STOP -> {
+                vx = 0f
+                vy = 0f
+                enterState(MascotState.HOLD)
+            }
+            PetCommandAction.RESUME -> {
+                if (y < bounds.maxY - 4f) {
+                    enterState(MascotState.FALLING)
+                } else {
+                    enterState(MascotState.WALK)
+                }
+            }
+            PetCommandAction.SLEEP -> {
+                if (y < bounds.maxY - 4f) {
+                    y = bounds.maxY
+                }
+                enterState(MascotState.SIT_WITH_LEGS_DOWN)
+            }
+            PetCommandAction.WAKE -> {
+                if (y < bounds.maxY - 4f) {
+                    y = bounds.maxY
+                }
+                enterState(MascotState.STAND)
+            }
+            PetCommandAction.SPECIAL_ACTION -> {
+                if (y < bounds.maxY - 4f) {
+                    y = bounds.maxY
+                }
+                enterState(MascotState.SPECIAL)
+            }
         }
     }
 
@@ -131,6 +243,12 @@ class MascotInstance(
         if (playgroundWidth <= 0f || playgroundHeight <= 0f || spriteSize <= 0f) return
         val bounds = computeBounds(playgroundWidth, playgroundHeight, spriteSize)
         val speedMultiplier = if (speed <= 0.1f) 1f else speed + 0.9f
+
+        if (isRingOpen || state == MascotState.HOLD) {
+            x = x.coerceIn(bounds.minX, bounds.maxX)
+            y = y.coerceIn(bounds.minY, bounds.maxY)
+            return
+        }
 
         if (state == MascotState.DRAGGING) {
             advanceStepOnly()
@@ -160,6 +278,11 @@ class MascotInstance(
             }
             if (y <= bounds.minY) {
                 y = bounds.minY
+                if (x <= bounds.minX + spriteSize * 0.5f) {
+                    facingRight = true
+                } else if (x >= bounds.maxX - spriteSize * 0.5f) {
+                    facingRight = false
+                }
                 enterState(MascotState.CLIMB_CEILING)
                 return
             }
@@ -195,7 +318,7 @@ class MascotInstance(
                 y = bounds.maxY
                 if (x <= bounds.minX) {
                     x = bounds.minX
-                    if (random.nextBoolean()) {
+                    if (random.nextFloat() < 0.75f) {
                         facingRight = false
                         enterState(MascotState.CLIMB)
                     } else {
@@ -204,7 +327,7 @@ class MascotInstance(
                     return
                 } else if (x >= bounds.maxX) {
                     x = bounds.maxX
-                    if (random.nextBoolean()) {
+                    if (random.nextFloat() < 0.75f) {
                         facingRight = true
                         enterState(MascotState.CLIMB)
                     } else {
@@ -238,6 +361,7 @@ class MascotInstance(
                 }
                 if (y <= bounds.minY) {
                     y = bounds.minY
+                    facingRight = x <= (bounds.minX + bounds.maxX) * 0.5f
                     enterState(MascotState.CLIMB_CEILING)
                     return
                 }
@@ -245,7 +369,7 @@ class MascotInstance(
 
             MascotState.CLIMB_CEILING -> {
                 y = bounds.minY
-                if (x <= bounds.minX) {
+                if (!facingRight && x <= bounds.minX) {
                     x = bounds.minX
                     if (random.nextBoolean()) {
                         facingRight = false
@@ -254,7 +378,7 @@ class MascotInstance(
                         facingRight = true
                     }
                     return
-                } else if (x >= bounds.maxX) {
+                } else if (facingRight && x >= bounds.maxX) {
                     x = bounds.maxX
                     if (random.nextBoolean()) {
                         facingRight = true
@@ -300,6 +424,11 @@ class MascotInstance(
                 }
                 if (y <= bounds.minY) {
                     y = bounds.minY
+                    if (x <= bounds.minX + spriteSize * 0.5f) {
+                        facingRight = true
+                    } else if (x >= bounds.maxX - spriteSize * 0.5f) {
+                        facingRight = false
+                    }
                     enterState(MascotState.CLIMB_CEILING)
                     return
                 }
@@ -342,7 +471,7 @@ class MascotInstance(
                 x = x.coerceIn(bounds.minX, bounds.maxX)
             }
 
-            MascotState.DRAGGING, MascotState.FLINGING -> Unit
+            MascotState.DRAGGING, MascotState.FLINGING, MascotState.HOLD -> Unit
         }
 
         // Advance step & state timers
@@ -411,7 +540,8 @@ class MascotInstance(
             MascotState.JUMP,
             MascotState.CREEP,
             MascotState.DRAGGING,
-            MascotState.FLINGING -> {
+            MascotState.FLINGING,
+            MascotState.HOLD -> {
                 stepIndex = 0
                 currentFrameIndex = activeSteps[0].frameIndex
             }
@@ -442,11 +572,11 @@ class MascotInstance(
             MascotState.FALLING -> STEPS_FALLING
             MascotState.BOUNCE -> STEPS_BOUNCE
             MascotState.CLIMB -> {
-                stateMaxTicks = random.nextInt(50, 350)
+                stateMaxTicks = random.nextInt(1400, 2400)
                 STEPS_CLIMB
             }
             MascotState.CLIMB_CEILING -> {
-                stateMaxTicks = random.nextInt(30, 200)
+                stateMaxTicks = random.nextInt(700, 1200)
                 STEPS_CLIMB_CEILING
             }
             MascotState.DESCEND -> STEPS_DESCEND
@@ -468,6 +598,7 @@ class MascotInstance(
             MascotState.TRIPPING -> STEPS_TRIPPING
             MascotState.DRAGGING -> STEPS_DRAGGING
             MascotState.FLINGING -> STEPS_FLINGING
+            MascotState.HOLD -> STEPS_STAND
         }
         currentFrameIndex = activeSteps[0].frameIndex
     }
@@ -480,10 +611,9 @@ class MascotInstance(
 
     companion object {
         fun computeBounds(playgroundWidth: Float, playgroundHeight: Float, spriteSize: Float): Bounds {
-            val overhang = spriteSize / 3f
-            val minX = -overhang
-            val maxX = (playgroundWidth - spriteSize + overhang).coerceAtLeast(minX)
-            val minY = -overhang
+            val minX = 0f
+            val maxX = (playgroundWidth - spriteSize).coerceAtLeast(minX)
+            val minY = 0f
             val maxY = (playgroundHeight - spriteSize).coerceAtLeast(minY)
             return Bounds(minX, maxX, minY, maxY)
         }
@@ -519,24 +649,24 @@ class MascotInstance(
 
         private val STEPS_CLIMB = listOf(
             SpriteStep(13, 0, 0, 16),
-            SpriteStep(13, 0, -1, 4),
-            SpriteStep(11, 0, -1, 4),
-            SpriteStep(12, 0, -1, 4),
-            SpriteStep(12, 0, 0, 16),
-            SpriteStep(12, 0, -2, 4),
+            SpriteStep(13, 0, -2, 4),
             SpriteStep(11, 0, -2, 4),
-            SpriteStep(13, 0, -2, 4)
+            SpriteStep(12, 0, -2, 4),
+            SpriteStep(12, 0, 0, 16),
+            SpriteStep(12, 0, -3, 4),
+            SpriteStep(11, 0, -3, 4),
+            SpriteStep(13, 0, -3, 4)
         )
 
         private val STEPS_CLIMB_CEILING = listOf(
             SpriteStep(24, 0, 0, 16),
-            SpriteStep(24, 1, 0, 4),
-            SpriteStep(22, 1, 0, 4),
-            SpriteStep(23, 1, 0, 4),
-            SpriteStep(23, 0, 0, 16),
-            SpriteStep(23, 2, 0, 4),
+            SpriteStep(24, 2, 0, 4),
             SpriteStep(22, 2, 0, 4),
-            SpriteStep(24, 2, 0, 4)
+            SpriteStep(23, 2, 0, 4),
+            SpriteStep(23, 0, 0, 16),
+            SpriteStep(23, 3, 0, 4),
+            SpriteStep(22, 3, 0, 4),
+            SpriteStep(24, 3, 0, 4)
         )
 
         private val STEPS_DESCEND = listOf(

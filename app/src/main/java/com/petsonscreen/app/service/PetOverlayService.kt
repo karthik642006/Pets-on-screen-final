@@ -1,5 +1,6 @@
 package com.petsonscreen.app.service
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,7 +10,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -17,17 +20,23 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -35,20 +44,29 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.petsonscreen.app.MainActivity
+import com.petsonscreen.app.ai.PetBrain
+import com.petsonscreen.app.ai.PetBrainAction
 import com.petsonscreen.app.data.PetPreferencesRepository
 import com.petsonscreen.app.emote.EmoteController
 import com.petsonscreen.app.emote.EmoteHudState
 import com.petsonscreen.app.emote.EmoteRegistry
 import com.petsonscreen.app.engine.MascotInstance
+import com.petsonscreen.app.engine.MascotState
+import com.petsonscreen.app.engine.SpriteEdgeAlign
 import com.petsonscreen.app.engine.TICK_MS
 import com.petsonscreen.app.model.PetAppPreferences
+import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.sprites.PetSpriteCache
+import com.petsonscreen.app.ui.components.ActionRingTheme
+import com.petsonscreen.app.ui.components.RingAction
+import com.petsonscreen.app.ui.components.buildRingEmoteOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -69,6 +87,12 @@ class PetOverlayService : Service() {
     private val petViews = mutableListOf<OverlayPetEntry>()
     private var quickMenuView: View? = null
     private var quickMenuDismissRunnable: Runnable? = null
+    private var activeRingMascot: MascotInstance? = null
+    private var ttsEngine: TextToSpeech? = null
+    private var ttsReady = false
+    private var speechRecognizer: SpeechRecognizer? = null
+    @Volatile
+    private var petBrain: PetBrain? = null
 
     private var emoteCanvasView: EmoteOverlayCanvasView? = null
     private var emoteHudView: LinearLayout? = null
@@ -83,12 +107,23 @@ class PetOverlayService : Service() {
         val params: WindowManager.LayoutParams
     )
 
+    private data class SafeBounds(
+        val left: Int,
+        val top: Int,
+        val width: Int,
+        val height: Int,
+        val rawWidth: Int,
+        val rawHeight: Int
+    ) {
+        val widthF: Float get() = width.toFloat()
+        val heightF: Float get() = height.toFloat()
+    }
+
     private val tickRunnable = object : Runnable {
         override fun run() {
             if (!isScreenOn || !currentPrefs.enabled || currentPrefs.petsHidden) return
-            val screenW = resources.displayMetrics.widthPixels.toFloat()
-            val screenH = resources.displayMetrics.heightPixels.toFloat()
-            val spritePx = computeSpriteSizePx(currentPrefs.size)
+            val safe = computeSafeDisplayBounds()
+            val spritePx = computeSpriteSizePx(currentPrefs.size, safe)
 
             petViews.forEach { entry ->
                 val isEmotePaused = emoteController.isMascotPaused(entry.mascot.instanceKey)
@@ -97,13 +132,14 @@ class PetOverlayService : Service() {
                     entry.view.visibility = targetVisibility
                 }
                 if (!isEmotePaused) {
-                    if (entry.params.width != spritePx || entry.params.height != spritePx) {
+                    val sizeChanged = entry.params.width != spritePx || entry.params.height != spritePx
+                    if (sizeChanged) {
                         entry.params.width = spritePx
                         entry.params.height = spritePx
                     }
-                    entry.mascot.tick(screenW, screenH, spritePx.toFloat(), currentPrefs.speed)
-                    entry.params.x = entry.mascot.x.roundToInt()
-                    entry.params.y = entry.mascot.y.roundToInt()
+                    entry.mascot.tick(safe.widthF, safe.heightF, spritePx.toFloat(), currentPrefs.speed)
+                    entry.mascot.clampToBounds(safe.widthF, safe.heightF, spritePx.toFloat())
+                    applySafeWindowPosition(entry, safe, spritePx)
                     runCatching {
                         windowManager.updateViewLayout(entry.view, entry.params)
                     }
@@ -155,6 +191,17 @@ class PetOverlayService : Service() {
                 petViews.forEach { it.view.visibility = View.VISIBLE }
             }
         )
+
+        ttsEngine = TextToSpeech(applicationContext) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsEngine?.language = Locale.getDefault()
+                ttsReady = true
+            }
+        }
+
+        serviceScope.launch(Dispatchers.Default) {
+            petBrain = runCatching { PetBrain(applicationContext) }.getOrNull()
+        }
 
         createNotificationChannel()
         val notification = buildNotification()
@@ -219,12 +266,11 @@ class PetOverlayService : Service() {
             repository.commandEvents.collectLatest { cmd ->
                 if (cmd != null && cmd.seq > lastCommandSeq) {
                     lastCommandSeq = cmd.seq
-                    val screenW = resources.displayMetrics.widthPixels.toFloat()
-                    val screenH = resources.displayMetrics.heightPixels.toFloat()
-                    val spritePx = computeSpriteSizePx(currentPrefs.size).toFloat()
+                    val safe = computeSafeDisplayBounds()
+                    val spritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
                     petViews.forEach { entry ->
                         if (!emoteController.isMascotPaused(entry.mascot.instanceKey)) {
-                            entry.mascot.applyCommand(cmd.action, screenW, screenH, spritePx)
+                            entry.mascot.applyCommand(cmd.action, safe.widthF, safe.heightF, spritePx)
                         }
                     }
                 }
@@ -274,18 +320,83 @@ class PetOverlayService : Service() {
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { speechRecognizer?.destroy() }
+        speechRecognizer = null
+        runCatching {
+            ttsEngine?.stop()
+            ttsEngine?.shutdown()
+        }
+        ttsEngine = null
         emoteController.release()
         clearOverlayViews()
         serviceScope.cancel()
         super.onDestroy()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!currentPrefs.enabled || currentPrefs.petsHidden || petViews.isEmpty()) return
+        val safe = computeSafeDisplayBounds()
+        val spritePx = computeSpriteSizePx(currentPrefs.size, safe)
+        petViews.forEach { entry ->
+            entry.params.width = spritePx
+            entry.params.height = spritePx
+            entry.mascot.clampToBounds(safe.widthF, safe.heightF, spritePx.toFloat())
+            applySafeWindowPosition(entry, safe, spritePx)
+            runCatching { windowManager.updateViewLayout(entry.view, entry.params) }
+            entry.view.invalidate()
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun computeSpriteSizePx(scale: Float): Int {
+    private fun computeSafeDisplayBounds(): SafeBounds {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.currentWindowMetrics
+            val rawBounds = metrics.bounds
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+            )
+            val left = insets.left.coerceAtLeast(0)
+            val top = insets.top.coerceAtLeast(0)
+            val safeW = (rawBounds.width() - insets.left - insets.right).coerceAtLeast(120)
+            val safeH = (rawBounds.height() - insets.top - insets.bottom).coerceAtLeast(120)
+            SafeBounds(
+                left = left,
+                top = top,
+                width = safeW,
+                height = safeH,
+                rawWidth = rawBounds.width(),
+                rawHeight = rawBounds.height()
+            )
+        } else {
+            val dm = resources.displayMetrics
+            val statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
+            val statusBarPx = if (statusBarId > 0) resources.getDimensionPixelSize(statusBarId) else 0
+            val safeH = (dm.heightPixels - statusBarPx).coerceAtLeast(120)
+            SafeBounds(
+                left = 0,
+                top = statusBarPx,
+                width = dm.widthPixels.coerceAtLeast(120),
+                height = safeH,
+                rawWidth = dm.widthPixels,
+                rawHeight = dm.heightPixels
+            )
+        }
+    }
+
+    private fun applySafeWindowPosition(entry: OverlayPetEntry, safe: SafeBounds, spritePx: Int) {
+        val maxX = (safe.left + safe.width - spritePx).coerceAtLeast(safe.left)
+        val maxY = (safe.top + safe.height - spritePx).coerceAtLeast(safe.top)
+        entry.params.x = (safe.left + entry.mascot.x.roundToInt()).coerceIn(safe.left, maxX)
+        entry.params.y = (safe.top + entry.mascot.y.roundToInt()).coerceIn(safe.top, maxY)
+    }
+
+    private fun computeSpriteSizePx(scale: Float, safe: SafeBounds = computeSafeDisplayBounds()): Int {
         val baseDp = 76f
         val density = resources.displayMetrics.density
-        return (baseDp * density * scale).roundToInt().coerceAtLeast(64)
+        val maxAllowed = (minOf(safe.width, safe.height) * 0.48f).roundToInt().coerceAtLeast(64)
+        return (baseDp * density * scale).roundToInt().coerceIn(64, maxAllowed)
     }
 
     private fun scheduleReshuffle() {
@@ -317,30 +428,38 @@ class PetOverlayService : Service() {
 
         clearOverlayViews()
         val chosenIds = filled.shuffled(Random.Default).take(targetCount)
-        val screenW = resources.displayMetrics.widthPixels.toFloat()
-        val screenH = resources.displayMetrics.heightPixels.toFloat()
-        val spritePx = computeSpriteSizePx(currentPrefs.size)
+        val safe = computeSafeDisplayBounds()
+        val spritePx = computeSpriteSizePx(currentPrefs.size, safe)
 
         chosenIds.forEachIndexed { index, petId ->
-            val startX = ((screenW - spritePx) * ((index + 1f) / (chosenIds.size + 1f)))
+            val startX = ((safe.widthF - spritePx) * ((index + 1f) / (chosenIds.size + 1f)))
                 .coerceAtLeast(0f)
-            val startY = (screenH * 0.12f) + (index * 36f)
+            val startY = (safe.heightF * 0.12f) + (index * 36f)
             val mascot = MascotInstance(
                 instanceKey = "overlay_${index}_$petId",
                 petId = petId,
                 initialX = startX,
                 initialY = startY
             )
+            mascot.clampToBounds(safe.widthF, safe.heightF, spritePx.toFloat())
             val params = WindowManager.LayoutParams(
                 spritePx,
                 spritePx,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = mascot.x.roundToInt()
-                y = mascot.y.roundToInt()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fitInsetsTypes = 0
+                    isFitInsetsIgnoringVisibility = true
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+                x = safe.left + mascot.x.roundToInt()
+                y = safe.top + mascot.y.roundToInt()
             }
             val view = PetOverlayView(this, mascot, params)
             runCatching {
@@ -353,11 +472,10 @@ class PetOverlayService : Service() {
     private fun launchEmoteOnOverlayEntry(entry: OverlayPetEntry, emoteId: String) {
         if (!EmoteRegistry.hasEmotes(entry.mascot.petId) || !Settings.canDrawOverlays(this)) return
         dismissQuickMenu()
-        val screenW = resources.displayMetrics.widthPixels.toFloat()
-        val screenH = resources.displayMetrics.heightPixels.toFloat()
-        val spritePx = computeSpriteSizePx(currentPrefs.size).toFloat()
+        val safe = computeSafeDisplayBounds()
+        val spritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
         val density = resources.displayMetrics.density
-        val bounds = MascotInstance.computeBounds(screenW, screenH, spritePx)
+        val bounds = MascotInstance.computeBounds(safe.widthF, safe.heightF, spritePx)
         if (entry.mascot.y < bounds.maxY - spritePx * 0.25f) {
             entry.mascot.y = bounds.maxY
         }
@@ -370,11 +488,11 @@ class PetOverlayService : Service() {
             petId = entry.mascot.petId,
             anchorProvider = {
                 EmoteController.computeBestSceneAnchor(
-                    screenWidth = screenW,
-                    screenHeight = screenH,
+                    screenWidth = safe.rawWidth.toFloat(),
+                    screenHeight = safe.rawHeight.toFloat(),
                     density = density,
-                    petX = entry.mascot.x,
-                    petY = entry.mascot.y,
+                    petX = safe.left + entry.mascot.x,
+                    petY = safe.top + entry.mascot.y,
                     petSpriteSizePx = spritePx
                 )
             }
@@ -535,139 +653,526 @@ class PetOverlayService : Service() {
     private fun showQuickMenuAbove(entry: OverlayPetEntry) {
         dismissQuickMenu()
         val density = resources.displayMetrics.density
-        val emotes = EmoteRegistry.emotesForPet(entry.mascot.petId)
-        val menuWidth = ((if (emotes.size >= 3) 276 else if (emotes.isNotEmpty()) 224 else 186) * density).roundToInt()
-        val menuHeight = ((if (emotes.isNotEmpty()) 104 else 48) * density).roundToInt()
-        val screenW = resources.displayMetrics.widthPixels
-        val screenH = resources.displayMetrics.heightPixels
+        val safe = computeSafeDisplayBounds()
+        val theme = ActionRingTheme.forPet(entry.mascot.petId, currentPrefs.ringThemeOverride)
+        val medallionRadiusPx = 31f * density
+        val maxRingRadiusPx = (minOf(safe.width, safe.height) * 0.5f - medallionRadiusPx - 14f * density)
+            .coerceAtLeast(64f * density)
+        val ringRadiusPx = minOf(104f * density, maxRingRadiusPx)
+        val canvasSizePx = ((ringRadiusPx + medallionRadiusPx) * 2.25f).roundToInt()
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding((10 * density).roundToInt(), (4 * density).roundToInt(), (10 * density).roundToInt(), (4 * density).roundToInt())
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#111318"))
-                cornerRadius = 22f * density
-                setStroke((1.2f * density).roundToInt(), Color.parseColor("#B68D40"))
-            }
-            elevation = 10f * density
-        }
+        val petCenterX = entry.params.x + entry.params.width * 0.5f
+        val petCenterY = entry.params.y + entry.params.height * 0.5f
+        val desiredX = (petCenterX - canvasSizePx * 0.5f).roundToInt()
+            .coerceIn(safe.left, (safe.left + safe.width - canvasSizePx).coerceAtLeast(safe.left))
+        val desiredY = (petCenterY - canvasSizePx * 0.5f).roundToInt()
+            .coerceIn(safe.top, (safe.top + safe.height - canvasSizePx).coerceAtLeast(safe.top))
 
-        if (emotes.isNotEmpty()) {
-            val emoteRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            emotes.forEachIndexed { idx, catalogEntry ->
-                if (idx > 0) {
-                    emoteRow.addView(
-                        View(this).apply {
-                            setBackgroundColor(Color.parseColor("#353A47"))
-                            layoutParams = LinearLayout.LayoutParams((1 * density).roundToInt(), (18 * density).roundToInt()).apply {
-                                marginStart = (4 * density).roundToInt()
-                                marginEnd = (4 * density).roundToInt()
-                            }
-                        }
-                    )
-                }
-                val shortLabel = when (catalogEntry.id) {
-                    EmoteRegistry.EMOTE_BILLIONAIRES_COMMAND -> "Chopper"
-                    EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE -> "Inferno"
-                    EmoteRegistry.EMOTE_ROYAL_SUPERCAR_SHOWER -> "Supercar"
-                    else -> catalogEntry.title
-                }
-                emoteRow.addView(
-                    TextView(this).apply {
-                        text = shortLabel
-                        gravity = Gravity.CENTER
-                        minHeight = (48 * density).roundToInt()
-                        setTextColor(Color.parseColor("#B68D40"))
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                        setPadding((10 * density).roundToInt(), (6 * density).roundToInt(), (10 * density).roundToInt(), (6 * density).roundToInt())
-                        setOnClickListener {
-                            launchEmoteOnOverlayEntry(entry, catalogEntry.id)
-                        }
+        entry.mascot.isRingOpen = true
+        activeRingMascot = entry.mascot
+
+        val ringView = ActionRingOverlayView(
+            context = this,
+            theme = theme,
+            ringRadiusPx = ringRadiusPx,
+            medallionRadiusPx = medallionRadiusPx,
+            onAction = { action ->
+                when (action) {
+                    RingAction.EMOTE -> showEmotePickerOverlay(entry)
+                    RingAction.HOLD -> {
+                        dismissQuickMenu()
+                        entry.mascot.enterHold()
+                        entry.view.invalidate()
                     }
-                )
-            }
-            root.addView(emoteRow)
-            root.addView(
-                View(this).apply {
-                    setBackgroundColor(Color.parseColor("#353A47"))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        (1 * density).roundToInt()
-                    )
+                    RingAction.STOP -> {
+                        dismissQuickMenu()
+                        repository.setEnabled(false)
+                        clearOverlayViews()
+                        stopSelf()
+                    }
+                    RingAction.SETTINGS -> {
+                        dismissQuickMenu()
+                        val launchIntent = Intent(this@PetOverlayService, MainActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            putExtra(MainActivity.EXTRA_TARGET_TAB, MainActivity.TAB_SETTINGS)
+                        }
+                        startActivity(launchIntent)
+                    }
+                    RingAction.SPEAK -> showSpeakOverlay(entry)
                 }
-            )
+            },
+            onDismiss = { dismissQuickMenu() }
+        )
+
+        val ringParams = createOverlayWindowParams(canvasSizePx, canvasSizePx, desiredX, desiredY)
+        runCatching {
+            windowManager.addView(ringView, ringParams)
+            quickMenuView = ringView
+        }
+    }
+
+    private fun showEmotePickerOverlay(entry: OverlayPetEntry) {
+        dismissQuickMenu()
+        val density = resources.displayMetrics.density
+        val safe = computeSafeDisplayBounds()
+        val theme = ActionRingTheme.forPet(entry.mascot.petId, currentPrefs.ringThemeOverride)
+        val options = buildRingEmoteOptions(entry.mascot.petId)
+
+        entry.mascot.isRingOpen = true
+        activeRingMascot = entry.mascot
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * density).roundToInt(), (14 * density).roundToInt(), (16 * density).roundToInt(), (14 * density).roundToInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F212141B"))
+                cornerRadius = 22f * density
+                setStroke((1.5f * density).roundToInt(), theme.medallionBorderColor)
+            }
+            elevation = 12f * density
         }
 
-        val navRow = LinearLayout(this).apply {
+        val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
+        headerRow.addView(TextView(this).apply {
+            text = "Choose Emote"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        headerRow.addView(TextView(this).apply {
+            text = "✕"
+            gravity = Gravity.CENTER
+            minWidth = (48 * density).roundToInt()
+            minHeight = (48 * density).roundToInt()
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setOnClickListener { dismissQuickMenu() }
+        })
+        card.addView(headerRow)
 
-        fun createNavButton(label: String, targetRoute: String): TextView {
-            return TextView(this).apply {
-                text = label
-                gravity = Gravity.CENTER
+        options.forEach { option ->
+            val btn = TextView(this).apply {
+                text = if (option.isCinematic) "✦ ${option.label} (${option.subtitle})" else "${option.label}  •  ${option.subtitle}"
+                gravity = Gravity.CENTER_VERTICAL
                 minHeight = (48 * density).roundToInt()
-                setTextColor(Color.WHITE)
+                setTextColor(if (option.isCinematic) theme.textColor else Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setPadding((12 * density).roundToInt(), (6 * density).roundToInt(), (12 * density).roundToInt(), (6 * density).roundToInt())
+                setPadding((14 * density).roundToInt(), (10 * density).roundToInt(), (14 * density).roundToInt(), (10 * density).roundToInt())
+                background = GradientDrawable().apply {
+                    setColor(if (option.isCinematic) theme.medallionCoreColor else Color.parseColor("#1F2330"))
+                    cornerRadius = 14f * density
+                    setStroke((1 * density).roundToInt(), if (option.isCinematic) theme.medallionBorderColor else Color.parseColor("#353A47"))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (8 * density).roundToInt() }
                 setOnClickListener {
                     dismissQuickMenu()
-                    val launchIntent = Intent(this@PetOverlayService, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        putExtra(MainActivity.EXTRA_TARGET_TAB, targetRoute)
+                    if (option.isCinematic) {
+                        launchEmoteOnOverlayEntry(entry, option.id)
+                    } else {
+                        when (option.id) {
+                            "action_jump" -> entry.mascot.applyCommand(PetCommandAction.JUMP, safe.widthF, safe.heightF, entry.params.width.toFloat())
+                            "action_walk" -> entry.mascot.applyCommand(PetCommandAction.WALK, safe.widthF, safe.heightF, entry.params.width.toFloat())
+                            "action_sit" -> entry.mascot.applyCommand(PetCommandAction.SIT, safe.widthF, safe.heightF, entry.params.width.toFloat())
+                            "action_special" -> entry.mascot.triggerSpecialAction(useSecondary = false)
+                            "action_special2" -> entry.mascot.triggerSpecialAction(useSecondary = true)
+                        }
+                        entry.view.invalidate()
                     }
-                    startActivity(launchIntent)
                 }
             }
+            card.addView(btn)
         }
 
-        val divider = View(this).apply {
-            setBackgroundColor(Color.parseColor("#353A47"))
-            layoutParams = LinearLayout.LayoutParams((1 * density).roundToInt(), (18 * density).roundToInt()).apply {
-                marginStart = (4 * density).roundToInt()
-                marginEnd = (4 * density).roundToInt()
+        val cardW = (280 * density).roundToInt().coerceAtMost(safe.width - (24 * density).roundToInt())
+        val estH = ((68 + options.size * 56) * density).roundToInt().coerceAtMost(safe.height - (32 * density).roundToInt())
+        val desiredX = (safe.left + (safe.width - cardW) / 2)
+        val desiredY = (safe.top + (safe.height - estH) / 2)
+        val params = createOverlayWindowParams(cardW, WindowManager.LayoutParams.WRAP_CONTENT, desiredX, desiredY)
+        runCatching {
+            windowManager.addView(card, params)
+            quickMenuView = card
+        }
+    }
+
+    private fun showSpeakOverlay(entry: OverlayPetEntry) {
+        dismissQuickMenu()
+        val hasMic = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasMic) {
+            speakReply("Please allow microphone access in Settings to talk with me.")
+            val launchIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_TARGET_TAB, MainActivity.TAB_SETTINGS)
+                putExtra(MainActivity.EXTRA_START_SPEAK, true)
+            }
+            startActivity(launchIntent)
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        val safe = computeSafeDisplayBounds()
+        val theme = ActionRingTheme.forPet(entry.mascot.petId, currentPrefs.ringThemeOverride)
+        val lang = currentPrefs.petBrainLanguage
+        val localeTag = petBrain?.speechLocaleTag(lang)
+            ?: PetBrain.SUPPORTED_LOCALES.firstOrNull { it.code == lang }?.bcp47
+            ?: "en-US"
+        entry.mascot.isRingOpen = true
+        activeRingMascot = entry.mascot
+
+        val statusTv = TextView(this).apply {
+            text = "Listening ($localeTag)..."
+            gravity = Gravity.CENTER
+            setTextColor(theme.textColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding((10 * density).roundToInt(), (8 * density).roundToInt(), (10 * density).roundToInt(), (8 * density).roundToInt())
+        }
+
+        val confirmRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(0, (8 * density).roundToInt(), 0, 0)
+        }
+
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding((16 * density).roundToInt(), (12 * density).roundToInt(), (16 * density).roundToInt(), (12 * density).roundToInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F212141B"))
+                cornerRadius = 22f * density
+                setStroke((1.5f * density).roundToInt(), theme.medallionBorderColor)
+            }
+            elevation = 12f * density
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(TextView(this).apply {
+            text = "Speak to Companion"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topRow.addView(TextView(this).apply {
+            text = "✕"
+            gravity = Gravity.CENTER
+            minWidth = (48 * density).roundToInt()
+            minHeight = (48 * density).roundToInt()
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setOnClickListener { dismissQuickMenu() }
+        })
+        pill.addView(topRow)
+        pill.addView(statusTv)
+        pill.addView(confirmRow)
+
+        val pillW = (300 * density).roundToInt().coerceAtMost(safe.width - (24 * density).roundToInt())
+        val desiredX = safe.left + (safe.width - pillW) / 2
+        val desiredY = (safe.top + safe.height / 2 - (70 * density).roundToInt()).coerceAtLeast(safe.top + 16)
+        val params = createOverlayWindowParams(pillW, WindowManager.LayoutParams.WRAP_CONTENT, desiredX, desiredY)
+        runCatching {
+            windowManager.addView(pill, params)
+            quickMenuView = pill
+        }
+
+        runCatching { speechRecognizer?.destroy() }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            statusTv.text = "Speech recognition unavailable on this device."
+            speakReply("Speech recognition is not available on this device.", localeTag, entry.mascot.petId)
+            return
+        }
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        speechRecognizer = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                statusTv.text = "Listening ($localeTag)..."
+            }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {
+                statusTv.text = "Thinking..."
+            }
+            override fun onError(error: Int) {
+                statusTv.text = "Didn't catch that. Tap pet -> Speak to try again."
+                mainHandler.postDelayed({ dismissQuickMenu() }, 2000L)
+            }
+            override fun onResults(results: Bundle?) {
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                    .orEmpty()
+                if (spoken.isEmpty()) {
+                    dismissQuickMenu()
+                    return
+                }
+                serviceScope.launch(Dispatchers.Default) {
+                    val brain = petBrain ?: runCatching { PetBrain(applicationContext) }.getOrNull().also {
+                        petBrain = it
+                    }
+                    val petName = currentPrefs.findPet(entry.mascot.petId)?.name ?: "Sheru Bhai"
+                    val turn = brain?.respond(
+                        text = spoken,
+                        petName = petName,
+                        userName = currentPrefs.userName.ifBlank { null },
+                        language = lang
+                    )
+                    mainHandler.post {
+                        if (turn == null) {
+                            statusTv.text = "Companion AI unavailable."
+                            return@post
+                        }
+                        if (turn.action != null && turn.requiresConfirmation) {
+                            statusTv.text = turn.reply
+                            speakReply(turn.reply, localeTag, entry.mascot.petId)
+                            confirmRow.removeAllViews()
+                            val cancelBtn = TextView(this@PetOverlayService).apply {
+                                text = "Cancel"
+                                gravity = Gravity.CENTER
+                                minHeight = (48 * density).roundToInt()
+                                setTextColor(Color.WHITE)
+                                setPadding((14 * density).roundToInt(), 0, (14 * density).roundToInt(), 0)
+                                background = GradientDrawable().apply {
+                                    setColor(Color.parseColor("#2A2E3A"))
+                                    cornerRadius = 12f * density
+                                }
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    marginEnd = (6 * density).roundToInt()
+                                }
+                                setOnClickListener { dismissQuickMenu() }
+                            }
+                            val confirmBtn = TextView(this@PetOverlayService).apply {
+                                text = "Confirm"
+                                gravity = Gravity.CENTER
+                                minHeight = (48 * density).roundToInt()
+                                setTextColor(Color.WHITE)
+                                setPadding((14 * density).roundToInt(), 0, (14 * density).roundToInt(), 0)
+                                background = GradientDrawable().apply {
+                                    setColor(Color.parseColor("#B68D40"))
+                                    cornerRadius = 12f * density
+                                }
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    marginStart = (6 * density).roundToInt()
+                                }
+                                setOnClickListener {
+                                    val outcome = executeOverlayBrainAction(entry, turn.intent, turn.action)
+                                    statusTv.text = outcome
+                                    speakReply(outcome, localeTag, entry.mascot.petId)
+                                    repository.appendConversation(spoken, outcome)
+                                    confirmRow.visibility = View.GONE
+                                    mainHandler.postDelayed({ dismissQuickMenu() }, 1600L)
+                                }
+                            }
+                            confirmRow.addView(cancelBtn)
+                            confirmRow.addView(confirmBtn)
+                            confirmRow.visibility = View.VISIBLE
+                        } else {
+                            val reply = if (turn.action != null) {
+                                executeOverlayBrainAction(entry, turn.intent, turn.action)
+                                turn.reply
+                            } else {
+                                turn.reply
+                            }
+                            statusTv.text = reply
+                            speakReply(reply, localeTag, entry.mascot.petId)
+                            repository.appendConversation(spoken, reply)
+                            mainHandler.postDelayed({ dismissQuickMenu() }, 2400L)
+                        }
+                    }
+                }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        runCatching { recognizer.startListening(intent) }.onFailure {
+            statusTv.text = "Could not start microphone."
+        }
+    }
+
+    private fun executeOverlayBrainAction(
+        entry: OverlayPetEntry,
+        intent: String,
+        action: PetBrainAction
+    ): String {
+        val safe = computeSafeDisplayBounds()
+        val spritePx = entry.params.width.toFloat()
+        return when (intent) {
+            "STOP" -> {
+                mainHandler.postDelayed({
+                    repository.setEnabled(false)
+                    clearOverlayViews()
+                    stopSelf()
+                }, 1200L)
+                "Stopping now. See you soon!"
+            }
+            "HOLD" -> {
+                entry.mascot.enterHold()
+                entry.view.invalidate()
+                "Holding right here! Drag me anywhere."
+            }
+            "RESUME" -> {
+                entry.mascot.applyCommand(PetCommandAction.RESUME, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Moving again!"
+            }
+            "DANCE" -> {
+                entry.mascot.applyCommand(PetCommandAction.DANCE, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Dancing now!"
+            }
+            "WALK" -> {
+                entry.mascot.applyCommand(PetCommandAction.WALK, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Walking across your screen!"
+            }
+            "MOVE_LEFT" -> {
+                entry.mascot.applyCommand(PetCommandAction.MOVE_LEFT, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Moving left!"
+            }
+            "MOVE_RIGHT" -> {
+                entry.mascot.applyCommand(PetCommandAction.MOVE_RIGHT, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Moving right!"
+            }
+            "JUMP" -> {
+                entry.mascot.applyCommand(PetCommandAction.JUMP, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Jumping high!"
+            }
+            "SIT" -> {
+                entry.mascot.applyCommand(PetCommandAction.SIT, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Sitting down to relax."
+            }
+            "SLEEP" -> {
+                entry.mascot.applyCommand(PetCommandAction.SLEEP, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Taking a nap."
+            }
+            "WAKE" -> {
+                entry.mascot.applyCommand(PetCommandAction.WAKE, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Awake and ready!"
+            }
+            "EMOTE_CAR" -> {
+                if (EmoteRegistry.hasEmotes(entry.mascot.petId)) {
+                    launchEmoteOnOverlayEntry(entry, EmoteRegistry.EMOTE_ROYAL_SUPERCAR_SHOWER)
+                    "Launching Supercar Flower Shower!"
+                } else {
+                    "Supercar Shower is a Sheru Bhai emote."
+                }
+            }
+            "EMOTE_HELICOPTER" -> {
+                if (EmoteRegistry.hasEmotes(entry.mascot.petId)) {
+                    launchEmoteOnOverlayEntry(entry, EmoteRegistry.EMOTE_BILLIONAIRES_COMMAND)
+                    "Executing Billionaire's Command!"
+                } else {
+                    "Billionaire's Command is a Sheru Bhai emote."
+                }
+            }
+            "EMOTE_HORSE" -> {
+                if (EmoteRegistry.hasEmotes(entry.mascot.petId)) {
+                    launchEmoteOnOverlayEntry(entry, EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE)
+                    "Summoning Royal Inferno Stallion!"
+                } else {
+                    "Royal Inferno Ride is a Sheru Bhai emote."
+                }
+            }
+            "EMOTE_TRANSFORM" -> {
+                entry.mascot.applyCommand(PetCommandAction.SPECIAL_ACTION, safe.widthF, safe.heightF, spritePx)
+                entry.view.invalidate()
+                "Showing my special transformation move!"
+            }
+            "OPEN_EMOTES" -> {
+                mainHandler.post { showEmotePickerOverlay(entry) }
+                "Opening your emotes!"
+            }
+            "OPEN_SETTINGS" -> {
+                val launchIntent = Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_TARGET_TAB, MainActivity.TAB_SETTINGS)
+                }
+                startActivity(launchIntent)
+                "Opening Settings!"
+            }
+            "THEME_FIRE" -> {
+                repository.setRingThemeOverride("FLAME")
+                "Switched ring theme to Royal Fire!"
+            }
+            "THEME_ICE" -> {
+                repository.setRingThemeOverride("FROST")
+                "Switched ring theme to Frost Crystal!"
+            }
+            "THEME_FLOWER" -> {
+                repository.setRingThemeOverride("FLORAL")
+                "Switched ring theme to Floral Vine!"
+            }
+            else -> "Action \"${action.type}\" is not supported here."
+        }
+    }
+
+    private fun speakReply(text: String, localeTag: String = "en-US", petId: Int = 8) {
+        val engine = ttsEngine
+        if (ttsReady && engine != null) {
+            runCatching {
+                val requested = Locale.forLanguageTag(localeTag)
+                val res = engine.setLanguage(requested)
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.language = Locale.US
+                }
+                val profile = petBrain?.voiceProfile(petId)
+                engine.setPitch((profile?.pitch ?: 1.0f).coerceIn(0.6f, 1.5f))
+                engine.setSpeechRate((profile?.rate ?: 1.0f).coerceIn(0.6f, 1.4f))
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "overlay_speak_${System.currentTimeMillis()}")
             }
         }
+    }
 
-        navRow.addView(createNavButton("Home", MainActivity.TAB_HOME))
-        navRow.addView(divider)
-        navRow.addView(createNavButton("Settings", MainActivity.TAB_SETTINGS))
-        root.addView(navRow)
-
-        val desiredX = (entry.params.x + entry.params.width / 2 - menuWidth / 2)
-            .coerceIn((12 * density).roundToInt(), (screenW - menuWidth - 12 * density).roundToInt().coerceAtLeast(12))
-        val desiredY = (entry.params.y - menuHeight - (8 * density).roundToInt())
-            .coerceIn((24 * density).roundToInt(), (screenH - menuHeight - 24 * density).roundToInt().coerceAtLeast(24))
-
-        val menuParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+    private fun createOverlayWindowParams(width: Int, height: Int, x: Int, y: Int): WindowManager.LayoutParams {
+        return WindowManager.LayoutParams(
+            width,
+            height,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = desiredX
-            y = desiredY
-        }
-
-        runCatching {
-            windowManager.addView(root, menuParams)
-            quickMenuView = root
-            val dismissTask = Runnable { dismissQuickMenu() }
-            quickMenuDismissRunnable = dismissTask
-            mainHandler.postDelayed(dismissTask, 5000L)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+                isFitInsetsIgnoringVisibility = true
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            this.x = x
+            this.y = y
         }
     }
 
     private fun dismissQuickMenu() {
         quickMenuDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         quickMenuDismissRunnable = null
+        runCatching { speechRecognizer?.destroy() }
+        speechRecognizer = null
+        activeRingMascot?.isRingOpen = false
+        activeRingMascot = null
         quickMenuView?.let { view ->
             runCatching { windowManager.removeView(view) }
         }
@@ -687,7 +1192,14 @@ class PetOverlayService : Service() {
         private val params: WindowManager.LayoutParams
     ) : View(context) {
 
-        private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val bitmapPaint = Paint(
+            Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG
+        )
+        private val holdRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.parseColor("#E6C66A")
+            strokeWidth = 5f
+        }
         private val drawMatrix = Matrix()
 
         private var velocityTracker: VelocityTracker? = null
@@ -713,15 +1225,33 @@ class PetOverlayService : Service() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val bmp = PetSpriteCache.getBitmapFrame(context, mascot.petId, mascot.currentFrameIndex)
+            if (mascot.state == MascotState.HOLD) {
+                val r = (minOf(width, height) * 0.5f - 4f).coerceAtLeast(10f)
+                canvas.drawCircle(width * 0.5f, height * 0.5f, r, holdRingPaint)
+            }
+            val targetPx = maxOf(width, height).coerceAtLeast(128)
+            val bmp = PetSpriteCache.getBitmapFrame(context, mascot.petId, mascot.currentFrameIndex, targetPx)
+            val content = PetSpriteCache.getContentBounds(context, mascot.petId, mascot.currentFrameIndex)
             val sx = width.toFloat() / bmp.width.toFloat()
             val sy = height.toFloat() / bmp.height.toFloat()
+            val align = mascot.edgeAlign()
+            val shiftX = when (align) {
+                SpriteEdgeAlign.LEFT_WALL -> -(content.leftFrac * width)
+                SpriteEdgeAlign.RIGHT_WALL -> +(content.leftFrac * width)
+                else -> 0f
+            }
+            val shiftY = when (align) {
+                SpriteEdgeAlign.CEILING -> -(content.topFrac * height)
+                SpriteEdgeAlign.FLOOR -> +((1f - content.bottomFrac) * height)
+                else -> 0f
+            }
             drawMatrix.reset()
             if (mascot.facingRight) {
                 drawMatrix.setScale(-sx, sy)
-                drawMatrix.postTranslate(width.toFloat(), 0f)
+                drawMatrix.postTranslate(width.toFloat() + shiftX, shiftY)
             } else {
                 drawMatrix.setScale(sx, sy)
+                drawMatrix.postTranslate(shiftX, shiftY)
             }
             canvas.drawBitmap(bmp, drawMatrix, bitmapPaint)
         }
@@ -759,12 +1289,13 @@ class PetOverlayService : Service() {
                     }
 
                     if (!longPressTriggered) {
-                        val screenW = resources.displayMetrics.widthPixels.toFloat()
-                        val screenH = resources.displayMetrics.heightPixels.toFloat()
+                        val safe = computeSafeDisplayBounds()
                         val spritePx = width.toFloat().coerceAtLeast(64f)
-                        mascot.dragBy(dx, dy, screenW, screenH, spritePx)
-                        params.x = mascot.x.roundToInt()
-                        params.y = mascot.y.roundToInt()
+                        mascot.dragBy(dx, dy, safe.widthF, safe.heightF, spritePx)
+                        val maxX = (safe.left + safe.width - spritePx.roundToInt()).coerceAtLeast(safe.left)
+                        val maxY = (safe.top + safe.height - spritePx.roundToInt()).coerceAtLeast(safe.top)
+                        params.x = (safe.left + mascot.x.roundToInt()).coerceIn(safe.left, maxX)
+                        params.y = (safe.top + mascot.y.roundToInt()).coerceIn(safe.top, maxY)
                         runCatching { windowManager.updateViewLayout(this, params) }
                         invalidate()
                     }

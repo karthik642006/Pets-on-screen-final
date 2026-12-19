@@ -1,0 +1,32 @@
+intent	hi	es	fr	de	pt	ar	ja	zh	ko	id
+GREETING	नमस्ते	hola	bonjour	hallo	olá	مرحبا	こんにちは	你好	안녕하세요	hai
+HOW_ARE_YOU	कैसे हो	cómo estás	comment ça va	wie geht es dir	como você está	كيف حالك	元気ですか	你好吗	잘 지내요	apa kabar
+DANCE	नाचो	baila	danse	tanze	dance	ارقص	踊って	跳舞	춤춰	dansa
+JUMP	कूदो	salta	saute	spring	pule	اقفز	ジャンプして	跳起来	점프해	lompat
+WALK	चलो	camina	marche	geh spazieren	caminhe	امش	歩いて	走路	걸어	berjalan
+MOVE_LEFT	बाईं ओर जाओ	ve a la izquierda	va à gauche	geh nach links	vá para a esquerda	اذهب إلى اليسار	左に移動して	向左移动	왼쪽으로 가	ke kiri
+MOVE_RIGHT	दाईं ओर जाओ	ve a la derecha	va à droite	geh nach rechts	vá para a direita	اذهب إلى اليمين	右に移動して	向右移动	오른쪽으로 가	ke kanan
+HOLD	वहीं रुको	quédate quieto	reste immobile	bleib stehen	fique parado	ابق مكانك	その場にいて	保持不动	가만히 있어	diam di tempat
+RESUME	फिर से चलो	sigue moviéndote	reprends le mouvement	beweg dich weiter	continue andando	تحرك من جديد	また動いて	继续移动	다시 움직여	bergerak lagi
+STOP	बंद करो	detente	arrête	stopp	pare	توقف	止まって	停止	멈춰	berhenti
+SLEEP	सो जाओ	duerme	va dormir	geh schlafen	vá dormir	نم	寝て	睡觉	자러 가	tidur
+WAKE	जागो	despierta	réveille-toi	wach auf	acorde	استيقظ	起きて	醒来	일어나	bangun
+EMOTE_HELICOPTER	हेलीकॉप्टर लाओ	trae el helicóptero	montre l’hélicoptère	hol den hubschrauber	traga o helicóptero	أحضر المروحية	ヘリコプターを出して	召唤直升机	헬리콥터 보여줘	bawa helikopter
+EMOTE_CAR	सुनहरी कार लाओ	trae el coche dorado	montre la voiture dorée	hol das goldene auto	traga o carro dourado	أحضر السيارة الذهبية	金色の車を出して	召唤金色跑车	황금 자동차 보여줘	bawa mobil emas
+EMOTE_HORSE	घोड़ा लाओ	trae el caballo	montre le cheval	hol das pferd	traga o cavalo	أحضر الحصان	馬を出して	召唤马匹	말을 보여줘	bawa kuda
+EMOTE_TRANSFORM	रूप बदलो	transformate	transforme-toi	verwandle dich	transforme-se	تحول	変身して	变身	변신해	berubah wujud
+OPEN_EMOTES	इमोट मेनू खोलो	abre el menú de gestos	ouvre le menu des emotes	öffne das emote menü	abra o menu de emotes	افتح قائمة الحركات	エモートメニューを開いて	打开动作菜单	이모트 메뉴 열어	buka menu emote
+THEME_FIRE	आग वाला घेरा	cambia al anillo de fuego	passe à l’anneau de feu	wechsel zum feuerring	mude para o anel de fogo	حلقة النار	炎のリングにして	切换火焰光环	불꽃 링으로 바꿔	ganti cincin api
+THEME_ICE	बर्फ वाला घेरा	cambia al anillo de hielo	passe à l’anneau de glace	wechsel zum eisring	mude para o anel de gelo	حلقة الجليد	氷のリングにして	切换冰霜光环	얼음 링으로 바꿔	ganti cincin es
+THEME_FLOWER	फूलों वाला घेरा	cambia al anillo de flores	passe à l’anneau de fleurs	wechsel zum blumenring	mude para o anel de flores	حلقة الزهور	花のリングにして	切换鲜花光环	꽃 링으로 바꿔	ganti cincin bunga
+OPEN_SETTINGS	सेटिंग खोलो	abre los ajustes	ouvre les paramètres	öffne die einstellungen	abra as configurações	افتح الإعدادات	設定を開いて	打开设置	설정 열어	buka pengaturan
+JOKE	चुटकुला सुनाओ	cuéntame un chiste	raconte une blague	erzähl einen witz	conte uma piada	احك نكتة	冗談を言って	讲个笑话	농담해 줘	ceritakan lelucon
+ENCOURAGEMENT	मुझे प्रेरित करो	dame ánimo	encourage-moi	motiviere mich	me dê motivação	شجعني	励まして	鼓励我	응원해 줘	semangati aku
+SAD	मैं उदास हूँ	estoy triste	je suis triste	ich bin traurig	estou triste	أنا حزين	悲しい	我很难过	슬퍼	aku sedih
+HAPPY	मैं खुश हूँ	estoy feliz	je suis heureux	ich bin glücklich	estou feliz	أنا سعيد	うれしい	我很开心	기뻐	aku senang
+THANKS	धन्यवाद	gracias	merci	danke	obrigado	شكرا	ありがとう	谢谢	고마워	terima kasih
+GOODBYE	अलविदा	adiós	au revoir	tschüss	tchau	وداعا	さようなら	再见	안녕히 가세요	sampai jumpa
+IDENTITY	तुम कौन हो	quién eres	qui es-tu	wer bist du	quem é você	من أنت	あなたは誰	你是谁	누구야	siapa kamu
+RECALL_NAME	मेरा नाम क्या है	cómo me llamo	comment je m’appelle	wie heiße ich	qual é meu nome	ما اسمي	私の名前は何	我叫什么名字	내 이름이 뭐야	siapa namaku
+CAPABILITIES	तुम क्या कर सकते हो	qué puedes hacer	que peux-tu faire	was kannst du	o que você pode fazer	ماذا يمكنك أن تفعل	何ができる	你能做什么	뭘 할 수 있어	apa yang bisa kamu lakukan
+UNKNOWN	आज मौसम कैसा है	qué tiempo hace	quel temps fait-il	wie ist das wetter	como está o tempo	كيف الطقس	今日の天気は	今天天气怎样	오늘 날씨 어때	bagaimana cuaca

@@ -121,6 +121,9 @@ data class EmoteLayer(
     val anchorX: Float = 0.5f,
     val anchorY: Float = 1.0f,
     val flipWithSideDir: Boolean = true,
+    val parentLayerId: String? = null,
+    val parentOffsetXdp: Float = 0f,
+    val parentOffsetYdp: Float = 0f,
     val keyframes: List<EmoteKeyframe>
 )
 
@@ -297,6 +300,13 @@ object EmoteTimelineParser {
                             anchorX = obj.optDouble("anchorX", 0.5).toFloat(),
                             anchorY = obj.optDouble("anchorY", 1.0).toFloat(),
                             flipWithSideDir = obj.optBoolean("flipWithSideDir", true),
+                            parentLayerId = if (obj.has("parentLayerId") && !obj.isNull("parentLayerId")) {
+                                obj.getString("parentLayerId").takeIf { it.isNotBlank() }
+                            } else {
+                                null
+                            },
+                            parentOffsetXdp = obj.optDouble("parentOffsetXdp", 0.0).toFloat(),
+                            parentOffsetYdp = obj.optDouble("parentOffsetYdp", 0.0).toFloat(),
                             keyframes = keyframes
                         )
                     )

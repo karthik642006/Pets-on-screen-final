@@ -114,4 +114,62 @@ class EmoteEngineTest {
         particles.drawParticlesAtZ(canvas, 12, 3f)
         bmp.recycle()
     }
+
+    @Test
+    fun `all three emotes enforce parent-locked sync, forward panther walk, full-body lounge, and no dance ending`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        EmoteRegistry.emotesForPet(8).forEach { entry ->
+            val raw = context.assets.open("emotes/${entry.id}/timeline.json")
+                .bufferedReader().use { it.readText() }
+            val def = EmoteTimelineParser.parse(raw)
+            val byId = def.layers.associateBy { it.id }
+
+            def.layers.forEach { layer ->
+                assertFalse(
+                    "Removed awkward dance frame still used in ${def.id}/${layer.id}",
+                    layer.frames.any { it.contains("sheru_victory_") }
+                )
+                layer.parentLayerId?.let { parentId ->
+                    val parent = byId[parentId]
+                    assertNotNull("Missing parent layer $parentId for ${def.id}/${layer.id}", parent)
+                    assertTrue(
+                        "Parent $parentId must cover child ${layer.id} timeframe in ${def.id}",
+                        parent!!.startMs <= layer.startMs && parent.endMs >= layer.endMs
+                    )
+                }
+            }
+        }
+
+        val billionaire = EmoteTimelineParser.parse(
+            context.assets.open("emotes/${EmoteRegistry.EMOTE_BILLIONAIRES_COMMAND}/timeline.json")
+                .bufferedReader().use { it.readText() }
+        )
+        val pantherWalk = billionaire.layers.first { it.id == "panther_assistant_walk" }
+        assertTrue("Panther walk must flipX=true to walk forward", pantherWalk.keyframes.all { it.flipX })
+        val crown = billionaire.layers.first { it.id == "golden_ceremonial_accessory" }
+        assertEquals("sheru_victory_pose", crown.parentLayerId)
+
+        val inferno = EmoteTimelineParser.parse(
+            context.assets.open("emotes/${EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE}/timeline.json")
+                .bufferedReader().use { it.readText() }
+        )
+        assertEquals("stallion_ride_round1", inferno.layers.first { it.id == "sheru_ride_round1" }.parentLayerId)
+        assertEquals("stallion_rear_turn_r1", inferno.layers.first { it.id == "sheru_rider_salute_r1" }.parentLayerId)
+        assertEquals("stallion_ride_round2", inferno.layers.first { it.id == "sheru_ride_round2" }.parentLayerId)
+        assertEquals("stallion_center_charge", inferno.layers.first { it.id == "sheru_center_charge" }.parentLayerId)
+
+        val supercar = EmoteTimelineParser.parse(
+            context.assets.open("emotes/${EmoteRegistry.EMOTE_ROYAL_SUPERCAR_SHOWER}/timeline.json")
+                .bufferedReader().use { it.readText() }
+        )
+        val lounge = supercar.layers.first { it.id == "sheru_hood_lounge" }
+        assertEquals("supercar_hero_parked", lounge.parentLayerId)
+        assertTrue("Hood lounge must use wide full-body aspect", lounge.widthDp > lounge.heightDp * 1.5f)
+        context.assets.open("emotes/${EmoteRegistry.EMOTE_ROYAL_SUPERCAR_SHOWER}/${lounge.frames.first()}").use { s ->
+            val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeStream(s, null, opts)
+            assertTrue("Lounge sprite must be wide full-body canvas", opts.outWidth > opts.outHeight * 1.5f)
+        }
+    }
 }

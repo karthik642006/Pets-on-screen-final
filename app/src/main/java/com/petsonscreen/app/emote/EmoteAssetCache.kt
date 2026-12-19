@@ -99,6 +99,6 @@ class EmoteAssetCache(context: Context) {
     private fun cacheKey(emoteId: String, relPath: String): String = "$emoteId/$relPath"
 
     companion object {
-        const val MAX_CACHE_BYTES: Int = 6 * 1024 * 1024 // 6 MB sliding LRU cap
+        const val MAX_CACHE_BYTES: Int = 12 * 1024 * 1024 // 12 MB sliding LRU cap
     }
 }

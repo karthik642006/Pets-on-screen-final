@@ -67,18 +67,32 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import com.petsonscreen.app.ai.PetBrain
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.PetColors
 import com.petsonscreen.app.ui.theme.TabularNumberStyle
+import com.petsonscreen.app.viewmodel.PendingBrainAction
 import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
     prefs: PetAppPreferences,
+    pendingAction: PendingBrainAction? = null,
+    speechLocaleTag: String = "en-US",
     onSpeedChange: (Float) -> Unit,
     onSizeChange: (Float) -> Unit,
     onTimeChange: (Int) -> Unit,
+    onLanguageChange: (String) -> Unit = {},
+    onUserNameChange: (String) -> Unit = {},
+    onRingThemeChange: (String) -> Unit = {},
+    onConfirmAction: () -> Unit = {},
+    onCancelAction: () -> Unit = {},
     onSendCommand: (String) -> Unit,
     onClearConversation: () -> Unit,
     modifier: Modifier = Modifier
@@ -145,10 +159,14 @@ fun SettingsScreen(
         speechError = null
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLocaleTag)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
         isListening = true
-        recognizer.startListening(intent)
+        runCatching { recognizer.startListening(intent) }.onFailure {
+            isListening = false
+            speechError = "Could not start voice recognition. Please type your command."
+        }
     }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
@@ -268,6 +286,162 @@ fun SettingsScreen(
                             onTimeChange(raw.roundToInt().coerceIn(1, 60))
                         },
                         testTag = "slider_rotation"
+                    )
+                }
+            }
+
+            // Local PetBrain AI Language, Name & Ring Theme Card
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = PetColors.CardSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, PetColors.HairlineBorder, RoundedCornerShape(22.dp))
+            ) {
+                var nameDraft by remember(prefs.userName) { mutableStateOf(prefs.userName) }
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PetColors.ChampagneTint)
+                                    .border(1.dp, PetColors.ChampagneBorder, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Language,
+                                    contentDescription = null,
+                                    tint = PetColors.ChampagneGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Local Companion AI",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Text(
+                                    text = "Offline model • $speechLocaleTag",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PetColors.SecondaryMuted
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "Language Mode (13 Supported)",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PetBrain.SUPPORTED_LOCALES.forEach { locale ->
+                            val selected = prefs.petBrainLanguage == locale.code
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onLanguageChange(locale.code) },
+                                label = {
+                                    Text(
+                                        text = locale.label,
+                                        fontFamily = CleanSansFamily,
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                leadingIcon = if (selected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PetColors.ChampagneTint,
+                                    selectedLabelColor = PetColors.ObsidianInk,
+                                    selectedLeadingIconColor = PetColors.ChampagneGold
+                                ),
+                                modifier = Modifier.testTag("lang_chip_${locale.code}")
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = PetColors.HairlineBorder)
+
+                    Text(
+                        text = "Action Ring Theme",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val themes = listOf(
+                            "AUTO" to "Auto",
+                            "FLAME" to "Fire",
+                            "FROST" to "Ice",
+                            "FLORAL" to "Floral"
+                        )
+                        themes.forEach { (key, label) ->
+                            val selected = prefs.ringThemeOverride.equals(key, ignoreCase = true)
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onRingThemeChange(key) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        fontFamily = CleanSansFamily,
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PetColors.ChampagneTint,
+                                    selectedLabelColor = PetColors.ObsidianInk
+                                ),
+                                modifier = Modifier.testTag("theme_chip_${key.lowercase()}")
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = PetColors.HairlineBorder)
+
+                    OutlinedTextField(
+                        value = nameDraft,
+                        onValueChange = {
+                            nameDraft = it
+                            onUserNameChange(it)
+                        },
+                        label = { Text("Your Name (optional)") },
+                        placeholder = { Text("So your pet remembers your name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PetColors.ChampagneGold,
+                            unfocusedBorderColor = PetColors.HairlineBorder,
+                            focusedContainerColor = PetColors.CanvasBackground,
+                            unfocusedContainerColor = PetColors.CanvasBackground
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_user_name_input")
                     )
                 }
             }
@@ -440,6 +614,57 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = PetColors.DestructiveRed
                         )
+                    }
+
+                    if (pendingAction != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = PetColors.ChampagneTint,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, PetColors.ChampagneGold, RoundedCornerShape(14.dp))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = pendingAction.prompt,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = PetColors.ObsidianInk
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onCancelAction,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("settings_cancel_pending")
+                                    ) {
+                                        Text("Cancel", color = PetColors.ObsidianInk)
+                                    }
+                                    Button(
+                                        onClick = onConfirmAction,
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = PetColors.ObsidianInk,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("settings_confirm_pending")
+                                    ) {
+                                        Text("Confirm")
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     if (prefs.conversation.isNotEmpty()) {

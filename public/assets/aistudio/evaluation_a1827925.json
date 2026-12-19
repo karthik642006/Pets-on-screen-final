@@ -1,0 +1,1389 @@
+{
+  "training_original": 945,
+  "training_augmented": 2329,
+  "holdout_count": 137,
+  "correct": 121,
+  "accuracy": 0.8832116788321168,
+  "model_bytes": 1335307,
+  "labels": 31,
+  "features": 9506,
+  "test_cases": [
+    {
+      "text": "hey there",
+      "expected": "GREETING",
+      "intent": "GREETING",
+      "candidate": "GREETING",
+      "confidence": 0.3693,
+      "margin": 0.2557,
+      "coverage": 0.9231,
+      "correct": true
+    },
+    {
+      "text": "மாலை வணக்கம்",
+      "expected": "GREETING",
+      "intent": "GREETING",
+      "candidate": "GREETING",
+      "confidence": 0.9088,
+      "margin": 0.8948,
+      "coverage": 0.8611,
+      "correct": true
+    },
+    {
+      "text": "hi da sheru",
+      "expected": "GREETING",
+      "intent": "GREETING",
+      "candidate": "GREETING",
+      "confidence": 0.5977,
+      "margin": 0.5209,
+      "coverage": 0.875,
+      "correct": true
+    },
+    {
+      "text": "how are you doing",
+      "expected": "HOW_ARE_YOU",
+      "intent": "HOW_ARE_YOU",
+      "candidate": "HOW_ARE_YOU",
+      "confidence": 0.9547,
+      "margin": 0.9449,
+      "coverage": 0.898,
+      "correct": true
+    },
+    {
+      "text": "எப்படி இருக்க",
+      "expected": "HOW_ARE_YOU",
+      "intent": "HOW_ARE_YOU",
+      "candidate": "HOW_ARE_YOU",
+      "confidence": 0.6848,
+      "margin": 0.6214,
+      "coverage": 0.9487,
+      "correct": true
+    },
+    {
+      "text": "epdi irukka",
+      "expected": "HOW_ARE_YOU",
+      "intent": "HOW_ARE_YOU",
+      "candidate": "HOW_ARE_YOU",
+      "confidence": 0.867,
+      "margin": 0.8071,
+      "coverage": 0.8485,
+      "correct": true
+    },
+    {
+      "text": "can you dance",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.8266,
+      "margin": 0.7232,
+      "coverage": 0.973,
+      "correct": true
+    },
+    {
+      "text": "konjam dance aadu",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.9991,
+      "margin": 0.9989,
+      "coverage": 0.84,
+      "correct": true
+    },
+    {
+      "text": "நீ ஆடு",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.4625,
+      "margin": 0.372,
+      "coverage": 0.9444,
+      "correct": true
+    },
+    {
+      "text": "मेरे लिए नाचो",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.8592,
+      "margin": 0.837,
+      "coverage": 0.5789,
+      "correct": true
+    },
+    {
+      "text": "baila para mí",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.812,
+      "margin": 0.7895,
+      "coverage": 0.7838,
+      "correct": true
+    },
+    {
+      "text": "danse pour moi",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.8332,
+      "margin": 0.744,
+      "coverage": 0.8537,
+      "correct": true
+    },
+    {
+      "text": "tanze für mich",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.8049,
+      "margin": 0.7787,
+      "coverage": 0.7561,
+      "correct": true
+    },
+    {
+      "text": "dance para mim",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.9538,
+      "margin": 0.9451,
+      "coverage": 0.8293,
+      "correct": true
+    },
+    {
+      "text": "ارقص لي",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.9719,
+      "margin": 0.9703,
+      "coverage": 0.7143,
+      "correct": true
+    },
+    {
+      "text": "ダンスして",
+      "expected": "DANCE",
+      "intent": "UNKNOWN",
+      "candidate": "ENCOURAGEMENT",
+      "confidence": 0.1392,
+      "margin": 0.0053,
+      "coverage": 0.1875,
+      "correct": false
+    },
+    {
+      "text": "给我跳个舞",
+      "expected": "DANCE",
+      "intent": "UNKNOWN",
+      "candidate": "DANCE",
+      "confidence": 0.4779,
+      "margin": 0.4507,
+      "coverage": 0.0625,
+      "correct": false
+    },
+    {
+      "text": "나를 위해 춤춰",
+      "expected": "DANCE",
+      "intent": "DANCE",
+      "candidate": "DANCE",
+      "confidence": 0.9803,
+      "margin": 0.979,
+      "coverage": 0.3478,
+      "correct": true
+    },
+    {
+      "text": "menarilah untukku",
+      "expected": "DANCE",
+      "intent": "RECALL_NAME",
+      "candidate": "RECALL_NAME",
+      "confidence": 0.2058,
+      "margin": 0.0986,
+      "coverage": 0.5294,
+      "correct": false
+    },
+    {
+      "text": "jump please",
+      "expected": "JUMP",
+      "intent": "JUMP",
+      "candidate": "JUMP",
+      "confidence": 0.9535,
+      "margin": 0.9418,
+      "coverage": 1.0,
+      "correct": true
+    },
+    {
+      "text": "jump once",
+      "expected": "JUMP",
+      "intent": "JUMP",
+      "candidate": "JUMP",
+      "confidence": 0.9457,
+      "margin": 0.9358,
+      "coverage": 0.7778,
+      "correct": true
+    },
+    {
+      "text": "உயரமாக குதி",
+      "expected": "JUMP",
+      "intent": "JUMP",
+      "candidate": "JUMP",
+      "confidence": 0.8078,
+      "margin": 0.7612,
+      "coverage": 0.6364,
+      "correct": true
+    },
+    {
+      "text": "walk a little",
+      "expected": "WALK",
+      "intent": "WALK",
+      "candidate": "WALK",
+      "confidence": 0.8303,
+      "margin": 0.7713,
+      "coverage": 0.7105,
+      "correct": true
+    },
+    {
+      "text": "nadakka aarambi",
+      "expected": "WALK",
+      "intent": "WALK",
+      "candidate": "WALK",
+      "confidence": 0.7222,
+      "margin": 0.6538,
+      "coverage": 0.8444,
+      "correct": true
+    },
+    {
+      "text": "நடந்து வா",
+      "expected": "WALK",
+      "intent": "WALK",
+      "candidate": "WALK",
+      "confidence": 0.6681,
+      "margin": 0.5845,
+      "coverage": 0.963,
+      "correct": true
+    },
+    {
+      "text": "move to the left side",
+      "expected": "MOVE_LEFT",
+      "intent": "MOVE_LEFT",
+      "candidate": "MOVE_LEFT",
+      "confidence": 0.9843,
+      "margin": 0.9818,
+      "coverage": 0.9825,
+      "correct": true
+    },
+    {
+      "text": "left side vaa",
+      "expected": "MOVE_LEFT",
+      "intent": "MOVE_LEFT",
+      "candidate": "MOVE_LEFT",
+      "confidence": 0.9839,
+      "margin": 0.9813,
+      "coverage": 0.9737,
+      "correct": true
+    },
+    {
+      "text": "இடதுபுறம் போ",
+      "expected": "MOVE_LEFT",
+      "intent": "MOVE_LEFT",
+      "candidate": "MOVE_LEFT",
+      "confidence": 0.5772,
+      "margin": 0.5416,
+      "coverage": 0.6944,
+      "correct": true
+    },
+    {
+      "text": "move to the right side",
+      "expected": "MOVE_RIGHT",
+      "intent": "MOVE_RIGHT",
+      "candidate": "MOVE_RIGHT",
+      "confidence": 0.9753,
+      "margin": 0.9687,
+      "coverage": 0.9833,
+      "correct": true
+    },
+    {
+      "text": "right side vaa",
+      "expected": "MOVE_RIGHT",
+      "intent": "MOVE_RIGHT",
+      "candidate": "MOVE_RIGHT",
+      "confidence": 0.9931,
+      "margin": 0.9923,
+      "coverage": 0.9756,
+      "correct": true
+    },
+    {
+      "text": "வலதுபுறம் போ",
+      "expected": "MOVE_RIGHT",
+      "intent": "MOVE_RIGHT",
+      "candidate": "MOVE_RIGHT",
+      "confidence": 0.5406,
+      "margin": 0.4981,
+      "coverage": 0.6944,
+      "correct": true
+    },
+    {
+      "text": "hold your position",
+      "expected": "HOLD",
+      "intent": "UNKNOWN",
+      "candidate": "IDENTITY",
+      "confidence": 0.1953,
+      "margin": 0.0444,
+      "coverage": 0.7925,
+      "correct": false
+    },
+    {
+      "text": "same place la nillu",
+      "expected": "HOLD",
+      "intent": "HOLD",
+      "candidate": "HOLD",
+      "confidence": 0.5398,
+      "margin": 0.4074,
+      "coverage": 0.9057,
+      "correct": true
+    },
+    {
+      "text": "இங்கேயே நில்",
+      "expected": "HOLD",
+      "intent": "HOLD",
+      "candidate": "HOLD",
+      "confidence": 0.8577,
+      "margin": 0.8502,
+      "coverage": 0.8056,
+      "correct": true
+    },
+    {
+      "text": "resume walking",
+      "expected": "RESUME",
+      "intent": "RESUME",
+      "candidate": "RESUME",
+      "confidence": 0.7368,
+      "margin": 0.5909,
+      "coverage": 0.9762,
+      "correct": true
+    },
+    {
+      "text": "move once again",
+      "expected": "RESUME",
+      "intent": "RESUME",
+      "candidate": "RESUME",
+      "confidence": 0.8803,
+      "margin": 0.8561,
+      "coverage": 0.8372,
+      "correct": true
+    },
+    {
+      "text": "மீண்டும் நடக்க ஆரம்பி",
+      "expected": "RESUME",
+      "intent": "RESUME",
+      "candidate": "RESUME",
+      "confidence": 0.7943,
+      "margin": 0.7753,
+      "coverage": 0.6393,
+      "correct": true
+    },
+    {
+      "text": "cancel the animation",
+      "expected": "STOP",
+      "intent": "STOP",
+      "candidate": "STOP",
+      "confidence": 0.9011,
+      "margin": 0.8717,
+      "coverage": 0.9655,
+      "correct": true
+    },
+    {
+      "text": "stop the emote",
+      "expected": "STOP",
+      "intent": "OPEN_EMOTES",
+      "candidate": "OPEN_EMOTES",
+      "confidence": 0.7651,
+      "margin": 0.5998,
+      "coverage": 0.95,
+      "correct": false
+    },
+    {
+      "text": "அனைத்தையும் நிறுத்து",
+      "expected": "STOP",
+      "intent": "STOP",
+      "candidate": "STOP",
+      "confidence": 0.8485,
+      "margin": 0.8286,
+      "coverage": 0.6667,
+      "correct": true
+    },
+    {
+      "text": "take a short nap",
+      "expected": "SLEEP",
+      "intent": "SLEEP",
+      "candidate": "SLEEP",
+      "confidence": 0.8963,
+      "margin": 0.8808,
+      "coverage": 0.8478,
+      "correct": true
+    },
+    {
+      "text": "konjam thoongu",
+      "expected": "SLEEP",
+      "intent": "SLEEP",
+      "candidate": "SLEEP",
+      "confidence": 0.8258,
+      "margin": 0.8135,
+      "coverage": 0.8049,
+      "correct": true
+    },
+    {
+      "text": "தூங்க போ",
+      "expected": "SLEEP",
+      "intent": "SLEEP",
+      "candidate": "SLEEP",
+      "confidence": 0.9017,
+      "margin": 0.8942,
+      "coverage": 0.9167,
+      "correct": true
+    },
+    {
+      "text": "wake up now",
+      "expected": "WAKE",
+      "intent": "WAKE",
+      "candidate": "WAKE",
+      "confidence": 0.8752,
+      "margin": 0.8603,
+      "coverage": 0.9688,
+      "correct": true
+    },
+    {
+      "text": "ezhundhuru da",
+      "expected": "WAKE",
+      "intent": "WAKE",
+      "candidate": "WAKE",
+      "confidence": 0.8747,
+      "margin": 0.8619,
+      "coverage": 0.9211,
+      "correct": true
+    },
+    {
+      "text": "எழுந்து கொள்",
+      "expected": "WAKE",
+      "intent": "WAKE",
+      "candidate": "WAKE",
+      "confidence": 0.9125,
+      "margin": 0.9056,
+      "coverage": 0.7778,
+      "correct": true
+    },
+    {
+      "text": "summon your helicopter",
+      "expected": "EMOTE_HELICOPTER",
+      "intent": "EMOTE_HELICOPTER",
+      "candidate": "EMOTE_HELICOPTER",
+      "confidence": 0.9912,
+      "margin": 0.9874,
+      "coverage": 0.8594,
+      "correct": true
+    },
+    {
+      "text": "helicopter ah koopidu",
+      "expected": "EMOTE_HELICOPTER",
+      "intent": "EMOTE_HELICOPTER",
+      "candidate": "EMOTE_HELICOPTER",
+      "confidence": 0.9974,
+      "margin": 0.997,
+      "coverage": 0.7869,
+      "correct": true
+    },
+    {
+      "text": "ஹெலிகாப்டர் வரட்டும்",
+      "expected": "EMOTE_HELICOPTER",
+      "intent": "EMOTE_HELICOPTER",
+      "candidate": "EMOTE_HELICOPTER",
+      "confidence": 0.9261,
+      "margin": 0.9124,
+      "coverage": 0.8621,
+      "correct": true
+    },
+    {
+      "text": "summon your golden supercar",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.9494,
+      "margin": 0.9378,
+      "coverage": 0.8649,
+      "correct": true
+    },
+    {
+      "text": "luxury car kaatu",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.958,
+      "margin": 0.9522,
+      "coverage": 0.9787,
+      "correct": true
+    },
+    {
+      "text": "தங்க காரை கொண்டு வா",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.9472,
+      "margin": 0.9342,
+      "coverage": 0.963,
+      "correct": true
+    },
+    {
+      "text": "अपनी सुनहरी कार लाओ",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.9722,
+      "margin": 0.969,
+      "coverage": 0.7778,
+      "correct": true
+    },
+    {
+      "text": "muestra tu coche dorado",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.9206,
+      "margin": 0.9075,
+      "coverage": 0.8154,
+      "correct": true
+    },
+    {
+      "text": "fais venir ta voiture dorée",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.7358,
+      "margin": 0.6941,
+      "coverage": 0.8289,
+      "correct": true
+    },
+    {
+      "text": "zeige dein goldenes auto",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.6932,
+      "margin": 0.6534,
+      "coverage": 0.6912,
+      "correct": true
+    },
+    {
+      "text": "mostre seu carro dourado",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.9817,
+      "margin": 0.9779,
+      "coverage": 0.8088,
+      "correct": true
+    },
+    {
+      "text": "أظهر سيارتك الذهبية",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.8385,
+      "margin": 0.8252,
+      "coverage": 0.5714,
+      "correct": true
+    },
+    {
+      "text": "金色の車を見せて",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.9275,
+      "margin": 0.9236,
+      "coverage": 0.52,
+      "correct": true
+    },
+    {
+      "text": "展示你的金色跑车",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.9196,
+      "margin": 0.9153,
+      "coverage": 0.36,
+      "correct": true
+    },
+    {
+      "text": "황금 자동차 가져와",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.9391,
+      "margin": 0.9343,
+      "coverage": 0.6552,
+      "correct": true
+    },
+    {
+      "text": "tunjukkan mobil emasmu",
+      "expected": "EMOTE_CAR",
+      "intent": "EMOTE_CAR",
+      "candidate": "EMOTE_CAR",
+      "confidence": 0.5878,
+      "margin": 0.4926,
+      "coverage": 0.6615,
+      "correct": true
+    },
+    {
+      "text": "ride your royal horse",
+      "expected": "EMOTE_HORSE",
+      "intent": "EMOTE_HORSE",
+      "candidate": "EMOTE_HORSE",
+      "confidence": 0.9658,
+      "margin": 0.9583,
+      "coverage": 0.9492,
+      "correct": true
+    },
+    {
+      "text": "kuthirai kaatu",
+      "expected": "EMOTE_HORSE",
+      "intent": "EMOTE_HORSE",
+      "candidate": "EMOTE_HORSE",
+      "confidence": 0.6888,
+      "margin": 0.629,
+      "coverage": 0.9756,
+      "correct": true
+    },
+    {
+      "text": "குதிரையில் ஏறு",
+      "expected": "EMOTE_HORSE",
+      "intent": "EMOTE_HORSE",
+      "candidate": "EMOTE_HORSE",
+      "confidence": 0.6856,
+      "margin": 0.5986,
+      "coverage": 0.619,
+      "correct": true
+    },
+    {
+      "text": "show your powerful transformation",
+      "expected": "EMOTE_TRANSFORM",
+      "intent": "EMOTE_TRANSFORM",
+      "candidate": "EMOTE_TRANSFORM",
+      "confidence": 0.9983,
+      "margin": 0.998,
+      "coverage": 0.9792,
+      "correct": true
+    },
+    {
+      "text": "power up sheru",
+      "expected": "EMOTE_TRANSFORM",
+      "intent": "EMOTE_TRANSFORM",
+      "candidate": "EMOTE_TRANSFORM",
+      "confidence": 0.8691,
+      "margin": 0.8482,
+      "coverage": 0.975,
+      "correct": true
+    },
+    {
+      "text": "உருமாற்றம் செய்",
+      "expected": "EMOTE_TRANSFORM",
+      "intent": "EMOTE_TRANSFORM",
+      "candidate": "EMOTE_TRANSFORM",
+      "confidence": 0.7856,
+      "margin": 0.6942,
+      "coverage": 0.9773,
+      "correct": true
+    },
+    {
+      "text": "open the emote menu",
+      "expected": "OPEN_EMOTES",
+      "intent": "OPEN_EMOTES",
+      "candidate": "OPEN_EMOTES",
+      "confidence": 0.9876,
+      "margin": 0.9825,
+      "coverage": 0.9623,
+      "correct": true
+    },
+    {
+      "text": "emotes kaatu",
+      "expected": "OPEN_EMOTES",
+      "intent": "OPEN_EMOTES",
+      "candidate": "OPEN_EMOTES",
+      "confidence": 0.9939,
+      "margin": 0.9928,
+      "coverage": 0.9722,
+      "correct": true
+    },
+    {
+      "text": "எமோட் பட்டியலை திற",
+      "expected": "OPEN_EMOTES",
+      "intent": "OPEN_EMOTES",
+      "candidate": "OPEN_EMOTES",
+      "confidence": 0.8744,
+      "margin": 0.8562,
+      "coverage": 0.8846,
+      "correct": true
+    },
+    {
+      "text": "change ring to red flames",
+      "expected": "THEME_FIRE",
+      "intent": "THEME_FIRE",
+      "candidate": "THEME_FIRE",
+      "confidence": 0.7956,
+      "margin": 0.6851,
+      "coverage": 0.8857,
+      "correct": true
+    },
+    {
+      "text": "fire theme podu",
+      "expected": "THEME_FIRE",
+      "intent": "THEME_FIRE",
+      "candidate": "THEME_FIRE",
+      "confidence": 0.9072,
+      "margin": 0.8969,
+      "coverage": 0.9767,
+      "correct": true
+    },
+    {
+      "text": "நெருப்பு வளையம்",
+      "expected": "THEME_FIRE",
+      "intent": "THEME_FIRE",
+      "candidate": "THEME_FIRE",
+      "confidence": 0.9015,
+      "margin": 0.8638,
+      "coverage": 0.9778,
+      "correct": true
+    },
+    {
+      "text": "change ring to ice",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.9514,
+      "margin": 0.9363,
+      "coverage": 0.96,
+      "correct": true
+    },
+    {
+      "text": "blue flame ring podu",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.8554,
+      "margin": 0.7739,
+      "coverage": 1.0,
+      "correct": true
+    },
+    {
+      "text": "பனி வளையமாக மாறு",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.63,
+      "margin": 0.5468,
+      "coverage": 0.8478,
+      "correct": true
+    },
+    {
+      "text": "बर्फ का घेरा लगाओ",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.8678,
+      "margin": 0.8569,
+      "coverage": 0.6875,
+      "correct": true
+    },
+    {
+      "text": "pon el anillo de hielo",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.9682,
+      "margin": 0.9643,
+      "coverage": 0.8983,
+      "correct": true
+    },
+    {
+      "text": "active le mode glace",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.5428,
+      "margin": 0.4385,
+      "coverage": 0.8889,
+      "correct": true
+    },
+    {
+      "text": "mach den eisring an",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.772,
+      "margin": 0.724,
+      "coverage": 0.8704,
+      "correct": true
+    },
+    {
+      "text": "ative o anel de gelo",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.9578,
+      "margin": 0.9464,
+      "coverage": 0.8868,
+      "correct": true
+    },
+    {
+      "text": "غير الحلقة إلى الجليد",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.8535,
+      "margin": 0.8318,
+      "coverage": 0.7241,
+      "correct": true
+    },
+    {
+      "text": "氷の輪に変えて",
+      "expected": "THEME_ICE",
+      "intent": "UNKNOWN",
+      "candidate": "THEME_ICE",
+      "confidence": 0.5256,
+      "margin": 0.495,
+      "coverage": 0.1818,
+      "correct": false
+    },
+    {
+      "text": "换成冰霜光环",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.8686,
+      "margin": 0.8546,
+      "coverage": 0.4737,
+      "correct": true
+    },
+    {
+      "text": "얼음 링 켜 줘",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.7047,
+      "margin": 0.6361,
+      "coverage": 0.5455,
+      "correct": true
+    },
+    {
+      "text": "aktifkan cincin es",
+      "expected": "THEME_ICE",
+      "intent": "THEME_ICE",
+      "candidate": "THEME_ICE",
+      "confidence": 0.7533,
+      "margin": 0.7085,
+      "coverage": 0.6735,
+      "correct": true
+    },
+    {
+      "text": "change ring to flowers",
+      "expected": "THEME_FLOWER",
+      "intent": "THEME_FLOWER",
+      "candidate": "THEME_FLOWER",
+      "confidence": 0.9942,
+      "margin": 0.9921,
+      "coverage": 0.9683,
+      "correct": true
+    },
+    {
+      "text": "flower theme podu",
+      "expected": "THEME_FLOWER",
+      "intent": "THEME_FLOWER",
+      "candidate": "THEME_FLOWER",
+      "confidence": 0.911,
+      "margin": 0.8956,
+      "coverage": 0.96,
+      "correct": true
+    },
+    {
+      "text": "பூ வளையமாக மாறு",
+      "expected": "THEME_FLOWER",
+      "intent": "THEME_FLOWER",
+      "candidate": "THEME_FLOWER",
+      "confidence": 0.5508,
+      "margin": 0.4407,
+      "coverage": 0.8372,
+      "correct": true
+    },
+    {
+      "text": "take me to settings",
+      "expected": "OPEN_SETTINGS",
+      "intent": "OPEN_SETTINGS",
+      "candidate": "OPEN_SETTINGS",
+      "confidence": 0.8652,
+      "margin": 0.8383,
+      "coverage": 0.9434,
+      "correct": true
+    },
+    {
+      "text": "settings kaatu",
+      "expected": "OPEN_SETTINGS",
+      "intent": "OPEN_SETTINGS",
+      "candidate": "OPEN_SETTINGS",
+      "confidence": 0.9831,
+      "margin": 0.9803,
+      "coverage": 0.9762,
+      "correct": true
+    },
+    {
+      "text": "செட்டிங்ஸ் திற",
+      "expected": "OPEN_SETTINGS",
+      "intent": "OPEN_SETTINGS",
+      "candidate": "OPEN_SETTINGS",
+      "confidence": 0.931,
+      "margin": 0.9218,
+      "coverage": 0.9762,
+      "correct": true
+    },
+    {
+      "text": "do you know a joke",
+      "expected": "JOKE",
+      "intent": "HOW_ARE_YOU",
+      "candidate": "HOW_ARE_YOU",
+      "confidence": 0.5344,
+      "margin": 0.2991,
+      "coverage": 0.8431,
+      "correct": false
+    },
+    {
+      "text": "oru joke sollu",
+      "expected": "JOKE",
+      "intent": "JOKE",
+      "candidate": "JOKE",
+      "confidence": 0.9905,
+      "margin": 0.9896,
+      "coverage": 0.85,
+      "correct": true
+    },
+    {
+      "text": "ஒரு ஜோக் சொல்",
+      "expected": "JOKE",
+      "intent": "JOKE",
+      "candidate": "JOKE",
+      "confidence": 0.8515,
+      "margin": 0.8348,
+      "coverage": 0.7568,
+      "correct": true
+    },
+    {
+      "text": "give me encouragement",
+      "expected": "ENCOURAGEMENT",
+      "intent": "ENCOURAGEMENT",
+      "candidate": "ENCOURAGEMENT",
+      "confidence": 0.9767,
+      "margin": 0.9725,
+      "coverage": 0.9153,
+      "correct": true
+    },
+    {
+      "text": "motivation please",
+      "expected": "ENCOURAGEMENT",
+      "intent": "ENCOURAGEMENT",
+      "candidate": "ENCOURAGEMENT",
+      "confidence": 0.94,
+      "margin": 0.9267,
+      "coverage": 1.0,
+      "correct": true
+    },
+    {
+      "text": "எனக்கு ஊக்கம் கொடு",
+      "expected": "ENCOURAGEMENT",
+      "intent": "ENCOURAGEMENT",
+      "candidate": "ENCOURAGEMENT",
+      "confidence": 0.879,
+      "margin": 0.8651,
+      "coverage": 0.8367,
+      "correct": true
+    },
+    {
+      "text": "i feel really lonely",
+      "expected": "SAD",
+      "intent": "SAD",
+      "candidate": "SAD",
+      "confidence": 0.9251,
+      "margin": 0.9023,
+      "coverage": 0.8148,
+      "correct": true
+    },
+    {
+      "text": "manasu sari illa",
+      "expected": "SAD",
+      "intent": "SAD",
+      "candidate": "SAD",
+      "confidence": 0.2542,
+      "margin": 0.1559,
+      "coverage": 0.7872,
+      "correct": true
+    },
+    {
+      "text": "எனக்கு சோகமாக உள்ளது",
+      "expected": "SAD",
+      "intent": "SAD",
+      "candidate": "SAD",
+      "confidence": 0.2643,
+      "margin": 0.1135,
+      "coverage": 0.6034,
+      "correct": true
+    },
+    {
+      "text": "i feel so happy",
+      "expected": "HAPPY",
+      "intent": "HAPPY",
+      "candidate": "HAPPY",
+      "confidence": 0.8947,
+      "margin": 0.8222,
+      "coverage": 0.8837,
+      "correct": true
+    },
+    {
+      "text": "semma happy",
+      "expected": "HAPPY",
+      "intent": "HAPPY",
+      "candidate": "HAPPY",
+      "confidence": 0.7748,
+      "margin": 0.6785,
+      "coverage": 0.8182,
+      "correct": true
+    },
+    {
+      "text": "எனக்கு ரொம்ப சந்தோஷம்",
+      "expected": "HAPPY",
+      "intent": "HAPPY",
+      "candidate": "HAPPY",
+      "confidence": 0.3733,
+      "margin": 0.3001,
+      "coverage": 0.7869,
+      "correct": true
+    },
+    {
+      "text": "thanks a lot",
+      "expected": "THANKS",
+      "intent": "THANKS",
+      "candidate": "THANKS",
+      "confidence": 0.8925,
+      "margin": 0.8607,
+      "coverage": 0.8286,
+      "correct": true
+    },
+    {
+      "text": "thank you boss",
+      "expected": "THANKS",
+      "intent": "THANKS",
+      "candidate": "THANKS",
+      "confidence": 0.9075,
+      "margin": 0.8814,
+      "coverage": 0.9756,
+      "correct": true
+    },
+    {
+      "text": "உனக்கு நன்றி",
+      "expected": "THANKS",
+      "intent": "THANKS",
+      "candidate": "THANKS",
+      "confidence": 0.8533,
+      "margin": 0.8328,
+      "coverage": 0.7778,
+      "correct": true
+    },
+    {
+      "text": "see you soon",
+      "expected": "GOODBYE",
+      "intent": "UNKNOWN",
+      "candidate": "IDENTITY",
+      "confidence": 0.3107,
+      "margin": 0.022,
+      "coverage": 0.8235,
+      "correct": false
+    },
+    {
+      "text": "bye bye sheru",
+      "expected": "GOODBYE",
+      "intent": "GOODBYE",
+      "candidate": "GOODBYE",
+      "confidence": 0.9431,
+      "margin": 0.9395,
+      "coverage": 0.9643,
+      "correct": true
+    },
+    {
+      "text": "மீண்டும் சந்திப்போம்",
+      "expected": "GOODBYE",
+      "intent": "RESUME",
+      "candidate": "RESUME",
+      "confidence": 0.7946,
+      "margin": 0.7717,
+      "coverage": 0.7193,
+      "correct": false
+    },
+    {
+      "text": "what should i call you",
+      "expected": "IDENTITY",
+      "intent": "CAPABILITIES",
+      "candidate": "CAPABILITIES",
+      "confidence": 0.4094,
+      "margin": 0.1334,
+      "coverage": 0.8065,
+      "correct": false
+    },
+    {
+      "text": "nee yaar",
+      "expected": "IDENTITY",
+      "intent": "IDENTITY",
+      "candidate": "IDENTITY",
+      "confidence": 0.864,
+      "margin": 0.838,
+      "coverage": 0.875,
+      "correct": true
+    },
+    {
+      "text": "உன்னுடைய பெயர் என்ன",
+      "expected": "IDENTITY",
+      "intent": "IDENTITY",
+      "candidate": "IDENTITY",
+      "confidence": 0.7353,
+      "margin": 0.5831,
+      "coverage": 0.7547,
+      "correct": true
+    },
+    {
+      "text": "can you remember my name",
+      "expected": "RECALL_NAME",
+      "intent": "RECALL_NAME",
+      "candidate": "RECALL_NAME",
+      "confidence": 0.9677,
+      "margin": 0.959,
+      "coverage": 1.0,
+      "correct": true
+    },
+    {
+      "text": "ennoda peru enna",
+      "expected": "RECALL_NAME",
+      "intent": "RECALL_NAME",
+      "candidate": "RECALL_NAME",
+      "confidence": 0.5652,
+      "margin": 0.2837,
+      "coverage": 0.8,
+      "correct": true
+    },
+    {
+      "text": "என்னுடைய பெயர் என்ன",
+      "expected": "RECALL_NAME",
+      "intent": "RECALL_NAME",
+      "candidate": "RECALL_NAME",
+      "confidence": 0.6235,
+      "margin": 0.3878,
+      "coverage": 0.7234,
+      "correct": true
+    },
+    {
+      "text": "what can i ask you",
+      "expected": "CAPABILITIES",
+      "intent": "CAPABILITIES",
+      "candidate": "CAPABILITIES",
+      "confidence": 0.8823,
+      "margin": 0.8282,
+      "coverage": 0.8235,
+      "correct": true
+    },
+    {
+      "text": "enna lam seiva",
+      "expected": "CAPABILITIES",
+      "intent": "CAPABILITIES",
+      "candidate": "CAPABILITIES",
+      "confidence": 0.9084,
+      "margin": 0.886,
+      "coverage": 0.9,
+      "correct": true
+    },
+    {
+      "text": "உன்னால் என்ன செய்ய முடியும்",
+      "expected": "CAPABILITIES",
+      "intent": "CAPABILITIES",
+      "candidate": "CAPABILITIES",
+      "confidence": 0.935,
+      "margin": 0.9194,
+      "coverage": 0.8667,
+      "correct": true
+    },
+    {
+      "text": "who is the president",
+      "expected": "UNKNOWN",
+      "intent": "IDENTITY",
+      "candidate": "IDENTITY",
+      "confidence": 0.3392,
+      "margin": 0.1053,
+      "coverage": 0.8276,
+      "correct": false
+    },
+    {
+      "text": "book a flight",
+      "expected": "UNKNOWN",
+      "intent": "MOVE_RIGHT",
+      "candidate": "MOVE_RIGHT",
+      "confidence": 0.844,
+      "margin": 0.8058,
+      "coverage": 0.6053,
+      "correct": false
+    },
+    {
+      "text": "what is 17 times 9",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "UNKNOWN",
+      "confidence": 0.3195,
+      "margin": 0.0245,
+      "coverage": 0.56,
+      "correct": true
+    },
+    {
+      "text": "delete my files",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "RECALL_NAME",
+      "confidence": 0.1373,
+      "margin": 0.0365,
+      "coverage": 0.6512,
+      "correct": true
+    },
+    {
+      "text": "நாளை மழை வருமா",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "EMOTE_TRANSFORM",
+      "confidence": 0.146,
+      "margin": 0.0494,
+      "coverage": 0.425,
+      "correct": true
+    },
+    {
+      "text": "கணினி நிரல் எழுது",
+      "expected": "UNKNOWN",
+      "intent": "WAKE",
+      "candidate": "WAKE",
+      "confidence": 0.2759,
+      "margin": 0.21,
+      "coverage": 0.46,
+      "correct": false
+    },
+    {
+      "text": "stock price today",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "UNKNOWN",
+      "confidence": 0.4559,
+      "margin": 0.3063,
+      "coverage": 0.6939,
+      "correct": true
+    },
+    {
+      "text": "ट्रेन टिकट बुक करो",
+      "expected": "UNKNOWN",
+      "intent": "STOP",
+      "candidate": "STOP",
+      "confidence": 0.4272,
+      "margin": 0.2575,
+      "coverage": 0.3725,
+      "correct": false
+    },
+    {
+      "text": "reserva un vuelo",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "IDENTITY",
+      "confidence": 0.2024,
+      "margin": 0.0001,
+      "coverage": 0.5745,
+      "correct": true
+    },
+    {
+      "text": "réserve un billet d’avion",
+      "expected": "UNKNOWN",
+      "intent": "WAKE",
+      "candidate": "WAKE",
+      "confidence": 0.4405,
+      "margin": 0.3758,
+      "coverage": 0.5634,
+      "correct": false
+    },
+    {
+      "text": "buche einen flug",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "THEME_FLOWER",
+      "confidence": 0.2808,
+      "margin": 0.047,
+      "coverage": 0.7234,
+      "correct": true
+    },
+    {
+      "text": "reserve um voo",
+      "expected": "UNKNOWN",
+      "intent": "RESUME",
+      "candidate": "RESUME",
+      "confidence": 0.3961,
+      "margin": 0.2919,
+      "coverage": 0.5366,
+      "correct": false
+    },
+    {
+      "text": "احجز تذكرة طيران",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "JOKE",
+      "confidence": 0.1186,
+      "margin": 0.062,
+      "coverage": 0.2766,
+      "correct": true
+    },
+    {
+      "text": "飛行機を予約して",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "ENCOURAGEMENT",
+      "confidence": 0.1392,
+      "margin": 0.0053,
+      "coverage": 0.12,
+      "correct": true
+    },
+    {
+      "text": "预订一张机票",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "UNKNOWN",
+      "confidence": 0.0511,
+      "margin": 0.0051,
+      "coverage": 0.0,
+      "correct": true
+    },
+    {
+      "text": "비행기 표 예약해",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "EMOTE_TRANSFORM",
+      "confidence": 0.0762,
+      "margin": 0.0006,
+      "coverage": 0.0385,
+      "correct": true
+    },
+    {
+      "text": "pesan tiket pesawat",
+      "expected": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "candidate": "UNKNOWN",
+      "confidence": 0.3546,
+      "margin": 0.1441,
+      "coverage": 0.5217,
+      "correct": true
+    }
+  ],
+  "caveat": "Handwritten synthetic examples; not a field benchmark. No microphone or Android device testing.",
+  "global_holdout_correct": 33,
+  "global_holdout_count": 40,
+  "known_canonical_phrase_tests": 310,
+  "known_canonical_phrase_tests_passed": 310,
+  "runtime_asset_bytes": 1401815,
+  "test_groups_passed": 7
+}

@@ -18,11 +18,9 @@
       "zIndex": 5,
       "frames": [
         "frames/sheru_command_00.png",
-        "frames/sheru_command_01.png",
-        "frames/sheru_command_02.png",
-        "frames/sheru_command_03.png"
+        "frames/sheru_command_01.png"
       ],
-      "fps": 4.0,
+      "fps": 2.4,
       "playbackMode": "ONCE_HOLD_LAST",
       "widthDp": 92.0,
       "heightDp": 92.0,
@@ -31,8 +29,8 @@
       "flipWithSideDir": true,
       "keyframes": [
         { "timeMs": 0, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": false, "scale": 1.0 },
-        { "timeMs": 1100, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": true, "scale": 1.07, "easing": "OVERSHOOT" },
-        { "timeMs": 4650, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": true, "scale": 1.0 }
+        { "timeMs": 1100, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": false, "scale": 1.06, "easing": "OVERSHOOT" },
+        { "timeMs": 4650, "petXWeight": 1.0, "petYWeight": 1.0, "flipX": false, "scale": 1.0 }
       ]
     },
     {
@@ -47,7 +45,6 @@
         "frames/stallion_gallop_03.png",
         "frames/stallion_gallop_04.png",
         "frames/stallion_gallop_05.png",
-        "frames/stallion_gallop_06.png",
         "frames/stallion_gallop_07.png"
       ],
       "fps": 12.0,
@@ -58,9 +55,9 @@
       "anchorY": 1.0,
       "flipWithSideDir": true,
       "keyframes": [
-        { "timeMs": 1800, "screenXWeight": 0.5, "sideScreenWeight": 0.62, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": 0.0, "scale": 0.88, "alpha": 0.0 },
-        { "timeMs": 2250, "screenXWeight": 0.5, "sideScreenWeight": 0.45, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -8.0, "scale": 0.96, "alpha": 1.0, "easing": "EASE_OUT" },
-        { "timeMs": 3950, "screenXWeight": 0.0, "sideScreenWeight": 0.0, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 44.0, "dyDp": 0.0, "scale": 1.0, "alpha": 1.0, "easing": "EASE_OUT" }
+        { "timeMs": 1800, "screenXWeight": 0.5, "sideScreenWeight": 0.62, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": 0.0, "flipX": false, "scale": 0.88, "alpha": 0.0 },
+        { "timeMs": 2250, "screenXWeight": 0.5, "sideScreenWeight": 0.45, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -6.0, "flipX": false, "scale": 0.96, "alpha": 1.0, "easing": "EASE_OUT" },
+        { "timeMs": 3950, "screenXWeight": 0.0, "sideScreenWeight": 0.0, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 44.0, "dyDp": 0.0, "flipX": false, "scale": 1.0, "alpha": 1.0, "easing": "EASE_OUT" }
       ]
     },
     {
@@ -79,8 +76,8 @@
       "anchorY": 1.0,
       "flipWithSideDir": true,
       "keyframes": [
-        { "timeMs": 3950, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 44.0, "dyDp": 0.0, "rotationDeg": -4.0 },
-        { "timeMs": 4500, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": 0.0, "rotationDeg": 0.0, "easing": "BOUNCE_OUT" }
+        { "timeMs": 3950, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 44.0, "dyDp": 0.0, "flipX": false, "rotationDeg": -4.0 },
+        { "timeMs": 4500, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": 0.0, "flipX": false, "rotationDeg": 0.0, "easing": "BOUNCE_OUT" }
       ]
     },
     {
@@ -99,8 +96,8 @@
       "anchorY": 1.0,
       "flipWithSideDir": true,
       "keyframes": [
-        { "timeMs": 4500, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": 0.0, "scale": 1.0 },
-        { "timeMs": 5300, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 32.0, "dyDp": 0.0, "scale": 1.02 }
+        { "timeMs": 4500, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": 0.0, "flipX": false, "scale": 1.0 },
+        { "timeMs": 5300, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 32.0, "dyDp": 0.0, "flipX": false, "scale": 1.0 }
       ]
     },
     {
@@ -114,15 +111,15 @@
       ],
       "fps": 4.0,
       "playbackMode": "ONCE_HOLD_LAST",
-      "widthDp": 88.0,
-      "heightDp": 88.0,
+      "widthDp": 84.0,
+      "heightDp": 84.0,
       "anchorX": 0.5,
       "anchorY": 1.0,
       "flipWithSideDir": true,
       "keyframes": [
         { "timeMs": 4650, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": 0.0, "flipX": true, "scale": 1.0 },
-        { "timeMs": 4950, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 16.0, "dyDp": -84.0, "flipX": true, "scale": 0.96, "easing": "EASE_OUT" },
-        { "timeMs": 5300, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 28.0, "dyDp": -48.0, "flipX": true, "scale": 0.90, "easing": "EASE_IN" }
+        { "timeMs": 4950, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 18.0, "dyDp": -76.0, "flipX": true, "scale": 0.96, "easing": "EASE_OUT" },
+        { "timeMs": 5300, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 35.0, "dyDp": -22.5, "flipX": true, "scale": 0.95, "easing": "EASE_IN" }
       ]
     },
     {
@@ -137,7 +134,6 @@
         "frames/stallion_gallop_03.png",
         "frames/stallion_gallop_04.png",
         "frames/stallion_gallop_05.png",
-        "frames/stallion_gallop_06.png",
         "frames/stallion_gallop_07.png"
       ],
       "fps": 14.0,
@@ -148,7 +144,7 @@
       "anchorY": 1.0,
       "flipWithSideDir": true,
       "keyframes": [
-        { "timeMs": 5300, "screenXWeight": 0.0, "sideScreenWeight": 0.0, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 30.0, "dyDp": 0.0, "flipX": true },
+        { "timeMs": 5300, "screenXWeight": 0.0, "sideScreenWeight": 0.0, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 32.0, "dyDp": 0.0, "flipX": true, "rotationDeg": 0.0 },
         { "timeMs": 6900, "screenXWeight": 0.5, "sideScreenWeight": 0.14, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -6.0, "flipX": true, "rotationDeg": 3.0, "easing": "EASE_IN_OUT" },
         { "timeMs": 8500, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": 0.0, "flipX": true, "rotationDeg": 0.0, "easing": "EASE_OUT" }
       ]
@@ -162,17 +158,20 @@
         "frames/sheru_rider_00.png",
         "frames/sheru_rider_01.png"
       ],
-      "fps": 6.0,
-      "playbackMode": "LOOP_FPS",
+      "fps": 7.0,
+      "playbackMode": "PING_PONG",
       "widthDp": 80.0,
       "heightDp": 80.0,
       "anchorX": 0.5,
       "anchorY": 1.0,
       "flipWithSideDir": true,
+      "parentLayerId": "stallion_ride_round1",
+      "parentOffsetXdp": 3.0,
+      "parentOffsetYdp": -22.5,
       "keyframes": [
-        { "timeMs": 5300, "screenXWeight": 0.0, "sideScreenWeight": 0.0, "petXWeight": 1.0, "petYWeight": 1.0, "dxDp": 28.0, "dyDp": -48.0, "flipX": true },
-        { "timeMs": 6900, "screenXWeight": 0.5, "sideScreenWeight": 0.14, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -2.0, "dyDp": -54.0, "flipX": true, "rotationDeg": 4.0, "easing": "EASE_IN_OUT" },
-        { "timeMs": 8500, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -48.0, "flipX": true, "rotationDeg": 0.0, "easing": "EASE_OUT" }
+        { "timeMs": 5300, "dyDp": 0.0, "scale": 1.0 },
+        { "timeMs": 6900, "dyDp": -1.5, "scale": 1.0 },
+        { "timeMs": 8500, "dyDp": 0.0, "scale": 1.0 }
       ]
     },
     {
@@ -192,8 +191,8 @@
       "flipWithSideDir": true,
       "keyframes": [
         { "timeMs": 8500, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "flipX": false, "scale": 1.0 },
-        { "timeMs": 9050, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "flipX": false, "scale": 1.12, "easing": "OVERSHOOT" },
-        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "flipX": false, "scale": 1.02 }
+        { "timeMs": 9050, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "flipX": false, "scale": 1.10, "easing": "OVERSHOOT" },
+        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "flipX": false, "scale": 1.0 }
       ]
     },
     {
@@ -205,17 +204,19 @@
         "frames/sheru_rider_hero_00.png",
         "frames/sheru_rider_hero_01.png"
       ],
-      "fps": 4.0,
+      "fps": 3.0,
       "playbackMode": "PING_PONG",
       "widthDp": 82.0,
       "heightDp": 82.0,
       "anchorX": 0.5,
       "anchorY": 1.0,
       "flipWithSideDir": true,
+      "parentLayerId": "stallion_rear_turn_r1",
+      "parentOffsetXdp": 5.5,
+      "parentOffsetYdp": -28.0,
       "keyframes": [
-        { "timeMs": 8500, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -6.0, "dyDp": -58.0, "flipX": false, "scale": 1.0 },
-        { "timeMs": 9050, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -6.0, "dyDp": -68.0, "flipX": false, "scale": 1.06, "easing": "OVERSHOOT" },
-        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -4.0, "dyDp": -54.0, "flipX": false, "scale": 1.0 }
+        { "timeMs": 8500, "dyDp": 0.0, "scale": 1.0 },
+        { "timeMs": 9600, "dyDp": 0.0, "scale": 1.0 }
       ]
     },
     {
@@ -230,10 +231,9 @@
         "frames/stallion_gallop_03.png",
         "frames/stallion_gallop_04.png",
         "frames/stallion_gallop_05.png",
-        "frames/stallion_gallop_06.png",
         "frames/stallion_gallop_07.png"
       ],
-      "fps": 15.0,
+      "fps": 14.0,
       "playbackMode": "LOOP_FPS",
       "widthDp": 156.0,
       "heightDp": 126.0,
@@ -241,8 +241,8 @@
       "anchorY": 1.0,
       "flipWithSideDir": true,
       "keyframes": [
-        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": 0.0, "flipX": false },
-        { "timeMs": 11150, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": -8.0, "flipX": false, "rotationDeg": -3.0, "easing": "EASE_IN_OUT" },
+        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": 0.0, "flipX": false, "rotationDeg": 0.0 },
+        { "timeMs": 11150, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": -7.0, "flipX": false, "rotationDeg": -3.0, "easing": "EASE_IN_OUT" },
         { "timeMs": 12700, "screenXWeight": 0.5, "sideScreenWeight": -0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": 0.0, "flipX": false, "rotationDeg": 0.0, "easing": "EASE_OUT" }
       ]
     },
@@ -255,17 +255,20 @@
         "frames/sheru_rider_00.png",
         "frames/sheru_rider_01.png"
       ],
-      "fps": 6.0,
-      "playbackMode": "LOOP_FPS",
+      "fps": 7.0,
+      "playbackMode": "PING_PONG",
       "widthDp": 80.0,
       "heightDp": 80.0,
       "anchorX": 0.5,
       "anchorY": 1.0,
       "flipWithSideDir": true,
+      "parentLayerId": "stallion_ride_round2",
+      "parentOffsetXdp": 3.0,
+      "parentOffsetYdp": -22.5,
       "keyframes": [
-        { "timeMs": 9600, "screenXWeight": 0.5, "sideScreenWeight": 0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": -48.0, "flipX": false },
-        { "timeMs": 11150, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": -56.0, "flipX": false, "rotationDeg": -4.0, "easing": "EASE_IN_OUT" },
-        { "timeMs": 12700, "screenXWeight": 0.5, "sideScreenWeight": -0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dyDp": -48.0, "flipX": false, "rotationDeg": 0.0, "easing": "EASE_OUT" }
+        { "timeMs": 9600, "dyDp": 0.0, "scale": 1.0 },
+        { "timeMs": 11150, "dyDp": -1.5, "scale": 1.0 },
+        { "timeMs": 12700, "dyDp": 0.0, "scale": 1.0 }
       ]
     },
     {
@@ -280,7 +283,6 @@
         "frames/stallion_gallop_03.png",
         "frames/stallion_gallop_04.png",
         "frames/stallion_gallop_05.png",
-        "frames/stallion_gallop_06.png",
         "frames/stallion_gallop_07.png"
       ],
       "fps": 14.0,
@@ -292,7 +294,7 @@
       "flipWithSideDir": true,
       "keyframes": [
         { "timeMs": 12700, "screenXWeight": 0.5, "sideScreenWeight": -0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": 0.0, "flipX": true },
-        { "timeMs": 14200, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": 0.0, "flipX": true, "easing": "EASE_OUT" }
+        { "timeMs": 14200, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 44.0, "dyDp": 0.0, "flipX": true, "easing": "EASE_OUT" }
       ]
     },
     {
@@ -301,19 +303,22 @@
       "endMs": 14200,
       "zIndex": 6,
       "frames": [
-        "frames/sheru_rider_hero_00.png",
-        "frames/sheru_rider_hero_01.png"
+        "frames/sheru_rider_00.png",
+        "frames/sheru_rider_01.png"
       ],
-      "fps": 5.0,
-      "playbackMode": "LOOP_FPS",
-      "widthDp": 82.0,
-      "heightDp": 82.0,
+      "fps": 6.0,
+      "playbackMode": "PING_PONG",
+      "widthDp": 81.0,
+      "heightDp": 81.0,
       "anchorX": 0.5,
       "anchorY": 1.0,
       "flipWithSideDir": true,
+      "parentLayerId": "stallion_center_charge",
+      "parentOffsetXdp": 3.0,
+      "parentOffsetYdp": -22.5,
       "keyframes": [
-        { "timeMs": 12700, "screenXWeight": 0.5, "sideScreenWeight": -0.36, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -48.0, "flipX": true },
-        { "timeMs": 14200, "screenXWeight": 0.5, "sideScreenWeight": 0.0, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 36.0, "dyDp": -48.0, "flipX": true, "easing": "EASE_OUT" }
+        { "timeMs": 12700, "dyDp": 0.0, "scale": 1.0 },
+        { "timeMs": 14200, "dyDp": 0.0, "scale": 1.0 }
       ]
     },
     {
@@ -333,7 +338,7 @@
       "flipWithSideDir": true,
       "keyframes": [
         { "timeMs": 14200, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 44.0, "flipX": false, "scale": 1.0 },
-        { "timeMs": 15000, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 46.0, "flipX": false, "scale": 1.12, "easing": "OVERSHOOT" },
+        { "timeMs": 15000, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 46.0, "flipX": false, "scale": 1.10, "easing": "OVERSHOOT" },
         { "timeMs": 15900, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 46.0, "flipX": false, "scale": 1.06 }
       ]
     },
@@ -353,9 +358,9 @@
       "anchorY": 1.0,
       "flipWithSideDir": true,
       "keyframes": [
-        { "timeMs": 15900, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 48.0, "flipX": false, "scale": 1.06, "alpha": 1.0 },
-        { "timeMs": 17600, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 48.0, "flipX": false, "scale": 1.10, "alpha": 1.0 },
-        { "timeMs": 18000, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 48.0, "flipX": false, "scale": 1.06, "alpha": 0.0 }
+        { "timeMs": 15900, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 46.0, "flipX": false, "scale": 1.06, "alpha": 1.0 },
+        { "timeMs": 17550, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 46.0, "flipX": false, "scale": 1.09, "alpha": 1.0 },
+        { "timeMs": 18000, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 46.0, "flipX": false, "scale": 1.06, "alpha": 0.0 }
       ]
     },
     {
@@ -369,15 +374,15 @@
       ],
       "fps": 4.0,
       "playbackMode": "ONCE_HOLD_LAST",
-      "widthDp": 94.0,
-      "heightDp": 94.0,
+      "widthDp": 92.0,
+      "heightDp": 92.0,
       "anchorX": 0.5,
       "anchorY": 1.0,
       "flipWithSideDir": true,
       "keyframes": [
-        { "timeMs": 14200, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 28.0, "dyDp": -48.0, "flipX": false, "scale": 0.92 },
-        { "timeMs": 14650, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -6.0, "dyDp": -92.0, "flipX": false, "scale": 1.04, "easing": "EASE_OUT" },
-        { "timeMs": 15100, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "flipX": false, "scale": 1.08, "easing": "EASE_IN" }
+        { "timeMs": 14200, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 41.0, "dyDp": -22.5, "flipX": false, "scale": 0.90 },
+        { "timeMs": 14650, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": 0.0, "dyDp": -88.0, "flipX": false, "scale": 1.02, "easing": "EASE_OUT" },
+        { "timeMs": 15100, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "flipX": false, "scale": 1.04, "easing": "EASE_IN" }
       ]
     },
     {
@@ -386,22 +391,19 @@
       "endMs": 18000,
       "zIndex": 8,
       "frames": [
-        "frames/sheru_victory_00.png",
-        "frames/sheru_victory_01.png",
-        "frames/sheru_victory_02.png",
-        "frames/sheru_victory_03.png"
+        "frames/sheru_hero_pose_00.png"
       ],
-      "fps": 7.0,
-      "playbackMode": "PING_PONG",
-      "widthDp": 98.0,
-      "heightDp": 98.0,
+      "fps": 1.0,
+      "playbackMode": "ONCE_HOLD_LAST",
+      "widthDp": 94.0,
+      "heightDp": 94.0,
       "anchorX": 0.5,
       "anchorY": 1.0,
       "flipWithSideDir": false,
       "keyframes": [
-        { "timeMs": 15100, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "scale": 1.08, "alpha": 1.0 },
-        { "timeMs": 16400, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "scale": 1.14, "alpha": 1.0, "easing": "OVERSHOOT" },
-        { "timeMs": 18000, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "scale": 1.10, "alpha": 1.0 }
+        { "timeMs": 15100, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "scale": 1.04, "alpha": 1.0 },
+        { "timeMs": 16500, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "scale": 1.08, "alpha": 1.0, "easing": "EASE_IN_OUT" },
+        { "timeMs": 18000, "screenXWeight": 0.5, "petXWeight": 0.0, "petYWeight": 1.0, "dxDp": -34.0, "dyDp": 0.0, "scale": 1.05, "alpha": 1.0, "easing": "EASE_IN_OUT" }
       ]
     }
   ],

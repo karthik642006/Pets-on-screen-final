@@ -20,6 +20,7 @@ class ActionRingOverlayView(
     private val theme: ActionRingTheme,
     private val ringRadiusPx: Float,
     private val medallionRadiusPx: Float,
+    private val isHeld: Boolean = false,
     private val onAction: (RingAction) -> Unit,
     private val onDismiss: () -> Unit
 ) : View(context) {
@@ -69,6 +70,8 @@ class ActionRingOverlayView(
 
         val density = resources.displayMetrics.density
         RingAction.entries.forEach { action ->
+            val isReleaseToggle = action == RingAction.HOLD && isHeld
+            val displayLabel = if (isReleaseToggle) "RELEASE" else action.label
             val (mx, my) = medallionCenter(action)
             ActionRingCanvasPainter.drawMedallion(
                 canvas = canvas,
@@ -76,7 +79,7 @@ class ActionRingOverlayView(
                 cy = my,
                 radius = medallionRadiusPx,
                 theme = theme,
-                pressed = action == pressedAction
+                pressed = action == pressedAction || isReleaseToggle
             )
             ActionRingCanvasPainter.drawActionGlyph(
                 canvas = canvas,
@@ -84,10 +87,11 @@ class ActionRingOverlayView(
                 cy = my - medallionRadiusPx * 0.24f,
                 size = medallionRadiusPx * 0.88f,
                 action = action,
-                color = theme.textColor
+                color = theme.textColor,
+                isHeld = isHeld
             )
-            labelPaint.textSize = (if (action == RingAction.SETTINGS) 7.5f else 8.8f) * density
-            canvas.drawText(action.label, mx, my + medallionRadiusPx * 0.54f, labelPaint)
+            labelPaint.textSize = (if (action == RingAction.SETTINGS || isReleaseToggle) 7.5f else 8.8f) * density
+            canvas.drawText(displayLabel, mx, my + medallionRadiusPx * 0.54f, labelPaint)
         }
 
         postInvalidateOnAnimation()

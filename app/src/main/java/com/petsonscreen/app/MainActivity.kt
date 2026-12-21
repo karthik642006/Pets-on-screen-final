@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
@@ -76,6 +78,7 @@ import com.petsonscreen.app.ui.components.InAppPetOverlay
 import com.petsonscreen.app.ui.screens.CollectionScreen
 import com.petsonscreen.app.ui.screens.HomeScreen
 import com.petsonscreen.app.ui.screens.IntroCarouselScreen
+import com.petsonscreen.app.ui.screens.LifeAssistantDashboardScreen
 import com.petsonscreen.app.ui.screens.PetDetailScreen
 import com.petsonscreen.app.ui.screens.SettingsScreen
 import com.petsonscreen.app.ui.screens.SplashScreen
@@ -93,6 +96,7 @@ object Routes {
     const val INTRO = "intro"
     const val HOME = "home"
     const val COLLECTION = "collection"
+    const val ASSISTANT = "assistant"
     const val SETTINGS = "settings"
     const val PET_DETAIL = "pet_detail/{petId}"
     fun petDetail(petId: Int) = "pet_detail/$petId"
@@ -276,7 +280,7 @@ private fun PetsOnScreenApp(
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    val showMainNav = currentRoute in setOf(Routes.HOME, Routes.COLLECTION, Routes.SETTINGS)
+    val showMainNav = currentRoute in setOf(Routes.HOME, Routes.COLLECTION, Routes.ASSISTANT, Routes.SETTINGS)
 
     val isWideLayout = LocalConfiguration.current.screenWidthDp >= 700
 
@@ -425,6 +429,10 @@ private fun PetsOnScreenApp(
                         )
                     }
 
+                    composable(Routes.ASSISTANT) {
+                        LifeAssistantDashboardScreen(viewModel = viewModel)
+                    }
+
                     composable(Routes.SETTINGS) {
                         SettingsScreen(
                             prefs = prefs,
@@ -545,6 +553,7 @@ private fun EditorialBottomBar(
             val items = listOf(
                 Triple(Routes.HOME, "Home", Pair(Icons.Filled.Home, Icons.Outlined.Home)),
                 Triple(Routes.COLLECTION, "Collection", Pair(Icons.Filled.GridView, Icons.Outlined.GridView)),
+                Triple(Routes.ASSISTANT, "Assistant", Pair(Icons.Filled.EventNote, Icons.Outlined.EventNote)),
                 Triple(Routes.SETTINGS, "Settings", Pair(Icons.Filled.Settings, Icons.Outlined.Settings))
             )
             items.forEach { (route, label, icons) ->
@@ -592,6 +601,7 @@ private fun EditorialNavigationRail(
             val items = listOf(
                 Triple(Routes.HOME, "Home", Pair(Icons.Filled.Home, Icons.Outlined.Home)),
                 Triple(Routes.COLLECTION, "Collection", Pair(Icons.Filled.GridView, Icons.Outlined.GridView)),
+                Triple(Routes.ASSISTANT, "Assistant", Pair(Icons.Filled.EventNote, Icons.Outlined.EventNote)),
                 Triple(Routes.SETTINGS, "Settings", Pair(Icons.Filled.Settings, Icons.Outlined.Settings))
             )
             items.forEach { (route, label, icons) ->

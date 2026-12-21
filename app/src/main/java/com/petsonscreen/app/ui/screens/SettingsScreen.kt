@@ -74,6 +74,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import com.petsonscreen.app.ai.PetBrain
 import com.petsonscreen.app.model.PetAppPreferences
+import com.petsonscreen.app.model.PetScale
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.PetColors
 import com.petsonscreen.app.ui.theme.TabularNumberStyle
@@ -104,7 +105,7 @@ fun SettingsScreen(
 
     val speechRecognizer = remember(context) {
         if (SpeechRecognizer.isRecognitionAvailable(context)) {
-            SpeechRecognizer.createSpeechRecognizer(context)
+            runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
         } else {
             null
         }
@@ -259,19 +260,58 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = PetColors.HairlineBorder)
 
-                    // Companion Scale (1.0..2.6, step 0.1)
-                    EditorialSliderRow(
-                        label = "Companion Scale",
-                        valueLabel = String.format("%.1f×", prefs.size),
-                        value = prefs.size,
-                        valueRange = 1.0f..2.6f,
-                        steps = 15,
-                        onValueChange = { raw ->
-                            val snapped = (raw * 10f).roundToInt() / 10f
-                            onSizeChange(snapped.coerceIn(1.0f, 2.6f))
-                        },
-                        testTag = "slider_size"
-                    )
+                    // Companion Physical Size (1 mm..15.0 cm)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        EditorialSliderRow(
+                            label = "Companion Size",
+                            valueLabel = PetScale.formatSize(prefs.size),
+                            value = PetScale.mmToSlider(prefs.size),
+                            valueRange = 0f..1f,
+                            steps = 0,
+                            onValueChange = { pos ->
+                                onSizeChange(PetScale.sliderToMm(pos))
+                            },
+                            testTag = "slider_size"
+                        )
+                        Text(
+                            text = "1 mm — 15.0 cm (exact device scale)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PetColors.SecondaryMuted
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val sizePresets = listOf(
+                                1f to "1 mm",
+                                20f to "2 cm",
+                                50f to "5 cm",
+                                100f to "10 cm",
+                                150f to "15 cm"
+                            )
+                            sizePresets.forEach { (presetMm, presetLabel) ->
+                                val isSelected = kotlin.math.abs(prefs.size - presetMm) < 0.5f
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { onSizeChange(presetMm) },
+                                    label = {
+                                        Text(
+                                            text = presetLabel,
+                                            fontFamily = CleanSansFamily,
+                                            fontSize = 12.sp
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = PetColors.ChampagneTint,
+                                        selectedLabelColor = PetColors.ObsidianInk
+                                    ),
+                                    modifier = Modifier.testTag("size_preset_${presetMm.roundToInt()}mm")
+                                )
+                            }
+                        }
+                    }
 
                     HorizontalDivider(color = PetColors.HairlineBorder)
 

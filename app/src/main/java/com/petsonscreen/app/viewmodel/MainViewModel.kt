@@ -7,13 +7,22 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.petsonscreen.app.ai.PetBrain
 import com.petsonscreen.app.ai.PetBrainAction
+import com.petsonscreen.app.ai.PetChat
 import com.petsonscreen.app.data.PetPreferencesRepository
 import com.petsonscreen.app.emote.EmoteRegistry
+import com.petsonscreen.app.data.LifeAssistantRepository
+import com.petsonscreen.app.model.ActivityLogEntry
+import com.petsonscreen.app.model.AlarmReminderItem
 import com.petsonscreen.app.model.CommandEvent
 import com.petsonscreen.app.model.EmoteTriggerEvent
+import com.petsonscreen.app.model.MedicineItem
+import com.petsonscreen.app.model.MessageBoardItem
+import com.petsonscreen.app.model.MotivationConfig
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.PetCommandAction
+import com.petsonscreen.app.model.TaskItem
 import com.petsonscreen.app.model.TtsUtterance
+import com.petsonscreen.app.service.AssistantAlarmScheduler
 import com.petsonscreen.app.service.PetOverlayService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,10 +53,53 @@ data class PendingBrainAction(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = PetPreferencesRepository.getInstance(application)
+    private val lifeRepository = LifeAssistantRepository.getInstance(application)
 
     val preferences: StateFlow<PetAppPreferences> = repository.state
     val commandEvents: StateFlow<CommandEvent?> = repository.commandEvents
     val emoteEvents: StateFlow<EmoteTriggerEvent?> = repository.emoteEvents
+
+    val medicines: StateFlow<List<MedicineItem>> = lifeRepository.medicines
+    val tasks: StateFlow<List<TaskItem>> = lifeRepository.tasks
+    val boards: StateFlow<List<MessageBoardItem>> = lifeRepository.boards
+    val motivation: StateFlow<MotivationConfig> = lifeRepository.motivation
+    val alarms: StateFlow<List<AlarmReminderItem>> = lifeRepository.alarms
+    val activityLogs: StateFlow<List<ActivityLogEntry>> = lifeRepository.activityLogs
+
+    fun addMedicine(item: MedicineItem) = lifeRepository.addMedicine(item)
+    fun updateMedicineStatus(id: String, status: String) = lifeRepository.updateMedicineStatus(id, status)
+    fun deleteMedicine(id: String) = lifeRepository.deleteMedicine(id)
+
+    fun addTask(item: TaskItem) = lifeRepository.addTask(item)
+    fun toggleTaskComplete(id: String) = lifeRepository.toggleTaskComplete(id)
+    fun deleteTask(id: String) = lifeRepository.deleteTask(id)
+
+    fun addBoard(item: MessageBoardItem) = lifeRepository.addBoard(item)
+    fun updateBoard(item: MessageBoardItem) = lifeRepository.updateBoard(item)
+    fun setActiveBoard(id: String) = lifeRepository.setActiveBoard(id)
+    fun deleteBoard(id: String) = lifeRepository.deleteBoard(id)
+
+    fun updateMotivation(config: MotivationConfig) = lifeRepository.updateMotivation(config)
+
+    fun addAlarm(item: AlarmReminderItem) {
+        lifeRepository.addAlarm(item)
+        AssistantAlarmScheduler.scheduleAlarm(getApplication(), item)
+    }
+
+    fun toggleAlarm(id: String) {
+        lifeRepository.toggleAlarm(id)
+        val updated = lifeRepository.alarms.value.find { it.id == id }
+        if (updated != null) {
+            AssistantAlarmScheduler.scheduleAlarm(getApplication(), updated)
+        } else {
+            AssistantAlarmScheduler.cancelAlarm(getApplication(), id)
+        }
+    }
+
+    fun deleteAlarm(id: String) {
+        AssistantAlarmScheduler.cancelAlarm(getApplication(), id)
+        lifeRepository.deleteAlarm(id)
+    }
 
     private val _canDrawOverlays = MutableStateFlow(Settings.canDrawOverlays(application))
     val canDrawOverlays: StateFlow<Boolean> = _canDrawOverlays.asStateFlow()
@@ -87,6 +139,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _brainReady = MutableStateFlow(false)
     val brainReady: StateFlow<Boolean> = _brainReady.asStateFlow()
+
+    private val petChat = PetChat()
 
     @Volatile
     private var petBrain: PetBrain? = null
@@ -342,11 +396,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val turn = withContext(Dispatchers.Default) {
-                brain.respond(
-                    text = trimmed,
+                petChat.respond(
+                    brain = brain,
+                    transcripts = listOf(trimmed),
                     petName = activePetName,
                     userName = prefs.userName.ifBlank { null },
-                    language = language
+                    language = language,
+                    petId = activePetId
                 )
             }
 
@@ -423,7 +479,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 repository.dispatchPetCommand(PetCommandAction.RESUME)
                 ActionOutcome(true, "Moving again!")
             }
+            "SIT" -> {
+                repository.dispatchPetCommand(PetCommandAction.SIT)
+                ActionOutcome(true, "Sitting quietly.")
+            }
             "STOP" -> {
+                repository.dispatchPetCommand(PetCommandAction.HOLD)
+                ActionOutcome(true, "Stopped. Say resume to move again.")
+            }
+            "DISABLE_OVERLAY" -> {
                 repository.dispatchPetCommand(PetCommandAction.STOP)
                 if (preferences.value.enabled) {
                     setPetsEnabled(false)

@@ -1,5 +1,70 @@
 package com.petsonscreen.app.model
 
+import android.util.DisplayMetrics
+import android.util.TypedValue
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * Physical scale helper converting between millimeters (1 mm..150 mm / 15.0 cm)
+ * and screen pixels using real display DPI, plus a smooth two-segment slider curve
+ * so 1..10 mm stays easy to select precisely alongside 1.0..15.0 cm.
+ */
+object PetScale {
+    const val MIN_SIZE_MM: Float = 1f
+    const val MAX_SIZE_MM: Float = 150f // 15.0 cm
+    const val DEFAULT_SIZE_MM: Float = 22f // 2.2 cm
+
+    private const val FINE_SPLIT_POS = 0.25f
+    private const val FINE_SPLIT_MM = 10f // 1.0 cm
+
+    fun clampMm(mm: Float): Float = mm.coerceIn(MIN_SIZE_MM, MAX_SIZE_MM)
+
+    fun mmToPx(mm: Float, displayMetrics: DisplayMetrics): Float {
+        val clamped = clampMm(mm)
+        val rawPx = if (displayMetrics.xdpi > 50f) {
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_MM, clamped, displayMetrics)
+        } else {
+            // Safe fallback if a virtual display reports bogus/zero xdpi
+            clamped * (displayMetrics.density * 160f / 25.4f)
+        }
+        return rawPx.coerceAtLeast(3f)
+    }
+
+    /** Maps slider position [0f..1f] -> physical millimeters [1 mm..150 mm]. */
+    fun sliderToMm(pos: Float): Float {
+        val p = pos.coerceIn(0f, 1f)
+        return if (p <= FINE_SPLIT_POS) {
+            val t = p / FINE_SPLIT_POS
+            (MIN_SIZE_MM + t * (FINE_SPLIT_MM - MIN_SIZE_MM)).roundToInt().toFloat()
+        } else {
+            val t = (p - FINE_SPLIT_POS) / (1f - FINE_SPLIT_POS)
+            val rawMm = FINE_SPLIT_MM + t * (MAX_SIZE_MM - FINE_SPLIT_MM)
+            // Snap to 1 mm increments between 10 mm and 150 mm (0.1 cm precision)
+            rawMm.roundToInt().toFloat()
+        }.coerceIn(MIN_SIZE_MM, MAX_SIZE_MM)
+    }
+
+    /** Maps physical millimeters [1 mm..150 mm] -> slider position [0f..1f]. */
+    fun mmToSlider(mm: Float): Float {
+        val c = clampMm(mm)
+        return if (c <= FINE_SPLIT_MM) {
+            ((c - MIN_SIZE_MM) / (FINE_SPLIT_MM - MIN_SIZE_MM)) * FINE_SPLIT_POS
+        } else {
+            FINE_SPLIT_POS + ((c - FINE_SPLIT_MM) / (MAX_SIZE_MM - FINE_SPLIT_MM)) * (1f - FINE_SPLIT_POS)
+        }.coerceIn(0f, 1f)
+    }
+
+    fun formatSize(mm: Float): String {
+        val c = clampMm(mm)
+        return if (c < 10f) {
+            "${c.roundToInt()} mm"
+        } else {
+            String.format(Locale.US, "%.1f cm", c / 10f)
+        }
+    }
+}
+
 data class PetItem(
     val id: Int,
     val name: String,
@@ -53,7 +118,7 @@ data class PetAppPreferences(
     val enabled: Boolean = false,
     val petsHidden: Boolean = false,
     val numberOnScreen: Int = 1,
-    val size: Float = 1.6f,
+    val size: Float = PetScale.DEFAULT_SIZE_MM,
     val speed: Float = 1.5f,
     val timeChange: Int = 5,
     val slots: List<Int?> = listOf(1, 3, 5, null, null, null, null, null, null),

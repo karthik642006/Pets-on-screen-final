@@ -414,7 +414,8 @@ object ActionRingCanvasPainter {
         cy: Float,
         size: Float,
         action: RingAction,
-        color: Int
+        color: Int,
+        isHeld: Boolean = false
     ) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
@@ -437,14 +438,26 @@ object ActionRingCanvasPainter {
                 drawSparkle(canvas, cx - r * 0.62f, cy - r * 0.52f, r * 0.25f, fillPaint)
             }
             RingAction.HOLD -> {
-                // Open palm hand icon
-                val palm = RectF(cx - r * 0.52f, cy - r * 0.05f, cx + r * 0.52f, cy + r * 0.82f)
-                canvas.drawRoundRect(palm, r * 0.35f, r * 0.35f, paint)
-                canvas.drawLine(cx - r * 0.42f, cy + r * 0.12f, cx - r * 0.42f, cy - r * 0.58f, paint)
-                canvas.drawLine(cx - r * 0.14f, cy - r * 0.05f, cx - r * 0.14f, cy - r * 0.85f, paint)
-                canvas.drawLine(cx + r * 0.14f, cy - r * 0.05f, cx + r * 0.14f, cy - r * 0.78f, paint)
-                canvas.drawLine(cx + r * 0.42f, cy + r * 0.05f, cx + r * 0.42f, cy - r * 0.52f, paint)
-                canvas.drawLine(cx - r * 0.52f, cy + r * 0.4f, cx - r * 0.86f, cy + r * 0.02f, paint)
+                if (isHeld) {
+                    // Release / resume movement play triangle inside clean arc
+                    val playPath = Path().apply {
+                        moveTo(cx - r * 0.38f, cy - r * 0.72f)
+                        lineTo(cx + r * 0.62f, cy)
+                        lineTo(cx - r * 0.38f, cy + r * 0.72f)
+                        close()
+                    }
+                    canvas.drawPath(playPath, fillPaint)
+                    canvas.drawLine(cx - r * 0.68f, cy - r * 0.55f, cx - r * 0.68f, cy + r * 0.55f, paint)
+                } else {
+                    // Open palm hand icon
+                    val palm = RectF(cx - r * 0.52f, cy - r * 0.05f, cx + r * 0.52f, cy + r * 0.82f)
+                    canvas.drawRoundRect(palm, r * 0.35f, r * 0.35f, paint)
+                    canvas.drawLine(cx - r * 0.42f, cy + r * 0.12f, cx - r * 0.42f, cy - r * 0.58f, paint)
+                    canvas.drawLine(cx - r * 0.14f, cy - r * 0.05f, cx - r * 0.14f, cy - r * 0.85f, paint)
+                    canvas.drawLine(cx + r * 0.14f, cy - r * 0.05f, cx + r * 0.14f, cy - r * 0.78f, paint)
+                    canvas.drawLine(cx + r * 0.42f, cy + r * 0.05f, cx + r * 0.42f, cy - r * 0.52f, paint)
+                    canvas.drawLine(cx - r * 0.52f, cy + r * 0.4f, cx - r * 0.86f, cy + r * 0.02f, paint)
+                }
             }
             RingAction.STOP -> {
                 val rect = RectF(cx - r * 0.68f, cy - r * 0.68f, cx + r * 0.68f, cy + r * 0.68f)

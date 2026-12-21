@@ -12,6 +12,7 @@ import com.petsonscreen.app.model.EmoteTriggerEvent
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.model.PetItem
+import com.petsonscreen.app.model.PetScale
 import com.petsonscreen.app.sprites.PetSpriteCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,7 +75,11 @@ class PetPreferencesRepository private constructor(context: Context) {
             enabled = prefs.getBoolean(KEY_ENABLED, false),
             petsHidden = prefs.getBoolean(KEY_PETS_HIDDEN, false),
             numberOnScreen = prefs.getInt(KEY_NUMBER_ON_SCREEN, 1).coerceIn(1, 9),
-            size = prefs.getFloat(KEY_SIZE, 1.6f).coerceIn(1.0f, 2.6f),
+            size = if (prefs.contains(KEY_SIZE_MM)) {
+                PetScale.clampMm(prefs.getFloat(KEY_SIZE_MM, PetScale.DEFAULT_SIZE_MM))
+            } else {
+                PetScale.DEFAULT_SIZE_MM
+            },
             speed = prefs.getFloat(KEY_SPEED, 1.5f).coerceIn(1.0f, 5.0f),
             timeChange = prefs.getInt(KEY_TIME_CHANGE, 5).coerceIn(1, 60),
             slots = slots,
@@ -121,9 +126,9 @@ class PetPreferencesRepository private constructor(context: Context) {
         reload()
     }
 
-    fun setSize(size: Float) {
-        val snapped = ((size * 10f).toInt() / 10f).coerceIn(1.0f, 2.6f)
-        prefs.edit().putFloat(KEY_SIZE, snapped).apply()
+    fun setSize(sizeMm: Float) {
+        val clamped = PetScale.clampMm(sizeMm)
+        prefs.edit().putFloat(KEY_SIZE_MM, clamped).apply()
         reload()
     }
 
@@ -411,7 +416,7 @@ class PetPreferencesRepository private constructor(context: Context) {
         private const val KEY_ENABLED = "enabled"
         private const val KEY_PETS_HIDDEN = "pets_hidden"
         private const val KEY_NUMBER_ON_SCREEN = "number_on_screen"
-        private const val KEY_SIZE = "size"
+        private const val KEY_SIZE_MM = "size_mm"
         private const val KEY_SPEED = "speed"
         private const val KEY_TIME_CHANGE = "time_change"
         private const val KEY_SLOTS = "slots"

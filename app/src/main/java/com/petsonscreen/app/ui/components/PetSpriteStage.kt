@@ -75,6 +75,7 @@ import com.petsonscreen.app.engine.TICK_MS
 import com.petsonscreen.app.model.CommandEvent
 import com.petsonscreen.app.model.EmoteTriggerEvent
 import com.petsonscreen.app.model.PetCommandAction
+import com.petsonscreen.app.model.PetScale
 import com.petsonscreen.app.sprites.PetSpriteCache
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.PetColors
@@ -350,7 +351,7 @@ fun LivePetPlaygroundStage(
     petIds: List<Int>,
     interactive: Boolean,
     speed: Float = 1.5f,
-    scale: Float = 1.5f,
+    scale: Float = PetScale.DEFAULT_SIZE_MM,
     commandEvent: CommandEvent? = null,
     emoteEvent: EmoteTriggerEvent? = null,
     localEmoteTrigger: EmoteTriggerEvent? = null,
@@ -372,16 +373,17 @@ fun LivePetPlaygroundStage(
     val context = LocalContext.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
-    val spriteSizeDp = (68f * scale).dp
-    val spriteSizePx = with(density) { spriteSizeDp.toPx() }
+    val spriteSizePx = remember(scale, context) {
+        PetScale.mmToPx(scale, context.resources.displayMetrics)
+    }
     val densityPx = density.density
     val tapSlopPx = with(density) { 6.dp.toPx() }.coerceAtLeast(6f)
 
     BoxWithConstraints(modifier = modifier) {
         val rawWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(64f)
         val rawHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(64f)
-        val maxStageSpritePx = (minOf(rawWidthPx, rawHeightPx) * 0.48f).coerceAtLeast(64f)
-        val effectiveSpritePx = spriteSizePx.coerceIn(64f, maxStageSpritePx)
+        val maxStageSpritePx = (minOf(rawWidthPx, rawHeightPx) * 0.94f).coerceAtLeast(16f)
+        val effectiveSpritePx = spriteSizePx.coerceIn(3f, maxStageSpritePx)
         val effectiveSpriteDp = with(density) { effectiveSpritePx.toDp() }
         val widthPx = rawWidthPx
         val heightPx = rawHeightPx
@@ -389,7 +391,7 @@ fun LivePetPlaygroundStage(
         val mascots = remember(petIds) {
             mutableStateListOf<MascotInstance>().apply {
                 petIds.forEachIndexed { index, id ->
-                    val startX = ((widthPx - spriteSizePx) * ((index + 1f) / (petIds.size + 1f)))
+                    val startX = ((widthPx - effectiveSpritePx) * ((index + 1f) / (petIds.size + 1f)))
                         .coerceAtLeast(0f)
                     val startY = (heightPx * 0.15f) + (index * 16f)
                     add(MascotInstance(instanceKey = "stage_${index}_$id", petId = id, initialX = startX, initialY = startY))
@@ -527,7 +529,7 @@ fun LivePetPlaygroundStage(
                                                 mascot.startDrag()
                                                 down.consume()
 
-                                                val longPressJob: Job? = if (EmoteRegistry.hasEmotes(mascot.petId)) {
+                                                val longPressJob: Job? = if (!mascot.isHeld && EmoteRegistry.hasEmotes(mascot.petId)) {
                                                     coroutineScope.launch {
                                                         delay(450L)
                                                         if (maxDrag < tapSlopPx) {
@@ -552,7 +554,7 @@ fun LivePetPlaygroundStage(
                                                             if (maxDrag < tapSlopPx && elapsed < 420L) {
                                                                 mascot.endDrag(0f, 0f)
                                                                 val prevTap = lastTapTimes[mascot.instanceKey] ?: 0L
-                                                                if (change.uptimeMillis - prevTap <= 340L && EmoteRegistry.hasEmotes(mascot.petId)) {
+                                                                if (!mascot.isHeld && change.uptimeMillis - prevTap <= 340L && EmoteRegistry.hasEmotes(mascot.petId)) {
                                                                     lastTapTimes[mascot.instanceKey] = 0L
                                                                     launchEmoteFor(mascot, EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE)
                                                                 } else {
@@ -589,24 +591,14 @@ fun LivePetPlaygroundStage(
                                 }
                             )
                     ) {
-                        val isHeld = mascot.state == MascotState.HOLD
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            if (isHeld) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .border(2.dp, PetColors.ChampagneGold, CircleShape)
-                                )
-                            }
-                            PetSpriteFrame(
-                                petId = mascot.petId,
-                                frameIndex = mascot.currentFrameIndex,
-                                facingRight = mascot.facingRight,
-                                targetSizePx = effectiveSpritePx.roundToInt().coerceAtLeast(128),
-                                edgeAlign = mascot.edgeAlign(),
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                        PetSpriteFrame(
+                            petId = mascot.petId,
+                            frameIndex = mascot.currentFrameIndex,
+                            facingRight = mascot.facingRight,
+                            targetSizePx = effectiveSpritePx.roundToInt().coerceAtLeast(1),
+                            edgeAlign = mascot.edgeAlign(),
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                 }
             }
@@ -622,6 +614,7 @@ fun LivePetPlaygroundStage(
                         stageWidthPx = widthPx,
                         stageHeightPx = heightPx,
                         ringThemeOverride = ringThemeOverride,
+                        isHeld = target.isHeld,
                         onAction = { action ->
                             when (action) {
                                 RingAction.EMOTE -> {
@@ -630,7 +623,11 @@ fun LivePetPlaygroundStage(
                                 }
                                 RingAction.HOLD -> {
                                     activeMenuKey = null
-                                    target.enterHold()
+                                    if (target.isHeld) {
+                                        target.releaseHold(widthPx, heightPx, effectiveSpritePx)
+                                    } else {
+                                        target.enterHold()
+                                    }
                                     tickCounter++
                                 }
                                 RingAction.STOP -> {
@@ -744,7 +741,7 @@ fun LivePetPlaygroundStage(
 fun InAppPetOverlay(
     petIds: List<Int>,
     speed: Float,
-    scale: Float,
+    scale: Float = PetScale.DEFAULT_SIZE_MM,
     commandEvent: CommandEvent?,
     emoteEvent: EmoteTriggerEvent? = null,
     ringThemeOverride: String = "AUTO",

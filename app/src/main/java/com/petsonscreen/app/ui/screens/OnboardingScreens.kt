@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.petsonscreen.app.model.PetScale
 import com.petsonscreen.app.ui.components.LivePetPlaygroundStage
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.EditorialSerifFamily
@@ -244,7 +245,7 @@ fun IntroCarouselScreen(
                             petIds = data.petIds,
                             interactive = false,
                             speed = 1.4f,
-                            scale = 1.45f,
+                            scale = PetScale.DEFAULT_SIZE_MM,
                             modifier = Modifier.fillMaxSize()
                         )
                         Box(

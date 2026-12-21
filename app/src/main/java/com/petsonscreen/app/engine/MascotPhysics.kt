@@ -61,6 +61,8 @@ class MascotInstance(
         private set
 
     var isRingOpen: Boolean = false
+    var isHeld: Boolean = false
+        private set
     var currentFrameIndex: Int = 3
         private set
 
@@ -87,10 +89,25 @@ class MascotInstance(
     }
 
     fun enterHold() {
+        isHeld = true
         vx = 0f
         vy = 0f
         isRingOpen = false
         enterState(MascotState.HOLD)
+    }
+
+    fun releaseHold(playgroundWidth: Float, playgroundHeight: Float, spriteSize: Float) {
+        isHeld = false
+        vx = 0f
+        vy = 0f
+        isRingOpen = false
+        val bounds = computeBounds(playgroundWidth, playgroundHeight, spriteSize)
+        if (y < bounds.maxY - 4f) {
+            enterState(MascotState.FALLING)
+        } else {
+            y = bounds.maxY
+            enterState(MascotState.WALK)
+        }
     }
 
     fun triggerSpecialAction(useSecondary: Boolean = false) {
@@ -131,7 +148,6 @@ class MascotInstance(
             if (facingRight) SpriteEdgeAlign.RIGHT_WALL else SpriteEdgeAlign.LEFT_WALL
         MascotState.CLIMB_CEILING -> SpriteEdgeAlign.CEILING
         MascotState.STAND,
-        MascotState.HOLD,
         MascotState.WALK,
         MascotState.BOUNCE,
         MascotState.CREEP,
@@ -143,6 +159,7 @@ class MascotInstance(
         MascotState.SPECIAL,
         MascotState.SPECIAL2,
         MascotState.TRIPPING -> SpriteEdgeAlign.FLOOR
+        MascotState.HOLD,
         MascotState.FALLING,
         MascotState.JUMP,
         MascotState.DRAGGING,
@@ -150,6 +167,12 @@ class MascotInstance(
     }
 
     fun endDrag(velocityX: Float, velocityY: Float) {
+        if (isHeld) {
+            vx = 0f
+            vy = 0f
+            enterState(MascotState.HOLD)
+            return
+        }
         val speedMag = hypot(velocityX, velocityY)
         if (speedMag > FLING_THRESHOLD_PX_PER_SEC) {
             vx = velocityX.coerceIn(-4500f, 4500f)
@@ -170,6 +193,7 @@ class MascotInstance(
         val bounds = computeBounds(playgroundWidth, playgroundHeight, spriteSize)
         when (action) {
             PetCommandAction.WALK -> {
+                isHeld = false
                 if (y < bounds.maxY - 4f) {
                     y = bounds.maxY
                 }
@@ -177,22 +201,26 @@ class MascotInstance(
                 enterState(MascotState.WALK)
             }
             PetCommandAction.JUMP -> {
+                isHeld = false
                 facingRight = if (x <= bounds.minX + 8f) true else if (x >= bounds.maxX - 8f) false else random.nextBoolean()
                 enterState(MascotState.JUMP)
             }
             PetCommandAction.SIT -> {
+                isHeld = false
                 if (y < bounds.maxY - 4f) {
                     y = bounds.maxY
                 }
                 enterState(MascotState.SIT)
             }
             PetCommandAction.DANCE -> {
+                isHeld = false
                 if (y < bounds.maxY - 4f) {
                     y = bounds.maxY
                 }
                 enterState(MascotState.SPECIAL2)
             }
             PetCommandAction.MOVE_LEFT -> {
+                isHeld = false
                 if (y < bounds.maxY - 4f) {
                     y = bounds.maxY
                 }
@@ -200,6 +228,7 @@ class MascotInstance(
                 enterState(MascotState.WALK)
             }
             PetCommandAction.MOVE_RIGHT -> {
+                isHeld = false
                 if (y < bounds.maxY - 4f) {
                     y = bounds.maxY
                 }
@@ -207,30 +236,27 @@ class MascotInstance(
                 enterState(MascotState.WALK)
             }
             PetCommandAction.HOLD, PetCommandAction.STOP -> {
-                vx = 0f
-                vy = 0f
-                enterState(MascotState.HOLD)
+                enterHold()
             }
             PetCommandAction.RESUME -> {
-                if (y < bounds.maxY - 4f) {
-                    enterState(MascotState.FALLING)
-                } else {
-                    enterState(MascotState.WALK)
-                }
+                releaseHold(playgroundWidth, playgroundHeight, spriteSize)
             }
             PetCommandAction.SLEEP -> {
+                isHeld = false
                 if (y < bounds.maxY - 4f) {
                     y = bounds.maxY
                 }
                 enterState(MascotState.SIT_WITH_LEGS_DOWN)
             }
             PetCommandAction.WAKE -> {
+                isHeld = false
                 if (y < bounds.maxY - 4f) {
                     y = bounds.maxY
                 }
                 enterState(MascotState.STAND)
             }
             PetCommandAction.SPECIAL_ACTION -> {
+                isHeld = false
                 if (y < bounds.maxY - 4f) {
                     y = bounds.maxY
                 }

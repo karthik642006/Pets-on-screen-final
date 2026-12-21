@@ -140,12 +140,13 @@ class MascotPhysicsTest {
     }
 
     @Test
-    fun `hold freezes mascot until dragged and released`() {
+    fun `hold persists across drag and drop until explicitly released`() {
         val w = 1080f
         val h = 1920f
         val size = 150f
         val mascot = MascotInstance("hold_test", 8, initialX = 320f, initialY = 600f, random = Random(11))
         mascot.enterHold()
+        assertTrue(mascot.isHeld)
         assertEquals(MascotState.HOLD, mascot.state)
 
         repeat(40) {
@@ -155,15 +156,37 @@ class MascotPhysicsTest {
         assertEquals(320f, mascot.x, 0.01f)
         assertEquals(600f, mascot.y, 0.01f)
 
-        // Drag to new position and verify it follows smoothly inside bounds
+        // Drag to a new spot while held — stays held even if dropped with fast velocity
         mascot.dragBy(dx = 180f, dy = -200f, playgroundWidth = w, playgroundHeight = h, spriteSize = size)
+        assertTrue(mascot.isHeld)
         assertEquals(MascotState.DRAGGING, mascot.state)
         assertEquals(500f, mascot.x, 0.01f)
         assertEquals(400f, mascot.y, 0.01f)
 
-        // Release exits hold/drag and resumes normal falling
-        mascot.endDrag(velocityX = 0f, velocityY = 0f)
+        mascot.endDrag(velocityX = 1400f, velocityY = -900f)
+        assertTrue(mascot.isHeld)
+        assertEquals(MascotState.HOLD, mascot.state)
+
+        repeat(40) {
+            mascot.tick(w, h, size, speed = 2.0f)
+        }
+        assertEquals(MascotState.HOLD, mascot.state)
+        assertEquals(500f, mascot.x, 0.01f)
+        assertEquals(400f, mascot.y, 0.01f)
+
+        // Tapping RELEASE resumes normal movement (falling when mid-air)
+        mascot.releaseHold(w, h, size)
+        assertEquals(false, mascot.isHeld)
         assertEquals(MascotState.FALLING, mascot.state)
+
+        // Releasing while on the floor resumes walking immediately
+        val floorY = MascotInstance.computeBounds(w, h, size).maxY
+        mascot.y = floorY
+        mascot.enterHold()
+        assertTrue(mascot.isHeld)
+        mascot.releaseHold(w, h, size)
+        assertEquals(false, mascot.isHeld)
+        assertEquals(MascotState.WALK, mascot.state)
     }
 
     @Test

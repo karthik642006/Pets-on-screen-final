@@ -27,7 +27,7 @@ data class SpriteContentBounds(
 }
 
 object PetSpriteCache {
-    private const val MAX_SCALED_CACHE_BYTES = 32 * 1024 * 1024 // 32 MB
+    private const val MAX_SCALED_CACHE_BYTES = 48 * 1024 * 1024 // 48 MB for crisp 1 mm..15 cm caches
     private const val ALPHA_THRESHOLD = 16
 
     private val rawBitmapCache = ConcurrentHashMap<String, Bitmap>()
@@ -96,7 +96,8 @@ object PetSpriteCache {
         if (targetSizePx <= 0) return raw
 
         val bucket = resolveScaleBucket(targetSizePx)
-        if (bucket <= maxOf(raw.width, raw.height)) {
+        val rawMax = maxOf(raw.width, raw.height)
+        if (bucket == rawMax) {
             return raw
         }
 
@@ -104,18 +105,27 @@ object PetSpriteCache {
         synchronized(scaledBitmapCache) {
             scaledBitmapCache.get(key)?.let { return it }
         }
-        val upscaled = upscaleCrisp(raw, bucket, sharpenEdges = true)
-        synchronized(scaledBitmapCache) {
-            scaledBitmapCache.put(key, upscaled)
+        val processed = if (bucket < rawMax) {
+            downscaleCrisp(raw, bucket)
+        } else {
+            upscaleCrisp(raw, bucket, sharpenEdges = true)
         }
-        return upscaled
+        synchronized(scaledBitmapCache) {
+            scaledBitmapCache.put(key, processed)
+        }
+        return processed
     }
 
     private fun resolveScaleBucket(targetSizePx: Int): Int {
         return when {
-            targetSizePx <= 144 -> 128
-            targetSizePx <= 288 -> 256
-            else -> 512
+            targetSizePx <= 28 -> 24
+            targetSizePx <= 56 -> 48
+            targetSizePx <= 104 -> 96
+            targetSizePx <= 160 -> 128
+            targetSizePx <= 300 -> 256
+            targetSizePx <= 560 -> 512
+            targetSizePx <= 820 -> 768
+            else -> 1024
         }
     }
 
@@ -195,9 +205,60 @@ object PetSpriteCache {
     }
 
     /**
+     * Progressive area-averaged halving downscaler with gentle alpha boost so tiny
+     * 1 mm–8 mm sprites remain solid, readable, and unbroken instead of fading away.
+     */
+    private fun downscaleCrisp(src: Bitmap, targetMaxDim: Int): Bitmap {
+        val sw = src.width
+        val sh = src.height
+        val rawMax = maxOf(sw, sh)
+        if (sw <= 1 || sh <= 1 || targetMaxDim >= rawMax) return src
+
+        var current = src
+        var cw = sw
+        var ch = sh
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+
+        // Halve progressively so high-frequency outlines are averaged cleanly (mipmap style)
+        while (maxOf(cw, ch) > targetMaxDim * 2) {
+            val nw = (cw / 2).coerceAtLeast(1)
+            val nh = (ch / 2).coerceAtLeast(1)
+            val step = Bitmap.createBitmap(nw, nh, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(step)
+            canvas.drawBitmap(current, null, RectF(0f, 0f, nw.toFloat(), nh.toFloat()), paint)
+            if (current !== src) current.recycle()
+            current = step
+            cw = nw
+            ch = nh
+        }
+
+        val ratio = targetMaxDim.toFloat() / rawMax.toFloat()
+        val dw = (sw * ratio).roundToInt().coerceAtLeast(1)
+        val dh = (sh * ratio).roundToInt().coerceAtLeast(1)
+        val out = Bitmap.createBitmap(dw, dh, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawBitmap(current, null, RectF(0f, 0f, dw.toFloat(), dh.toFloat()), paint)
+        if (current !== src) current.recycle()
+
+        // Boost faint outline alpha slightly so miniature 1 mm–5 mm silhouettes stay crisp & opaque
+        val pixels = IntArray(dw * dh)
+        out.getPixels(pixels, 0, dw, 0, 0, dw, dh)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val a = (c ushr 24) and 0xFF
+            if (a in 24..225) {
+                val boosted = (a * 1.25f).roundToInt().coerceIn(a, 255)
+                pixels[i] = (boosted shl 24) or (c and 0x00FFFFFF)
+            }
+        }
+        out.setPixels(pixels, 0, dw, 0, 0, dw, dh)
+        return out
+    }
+
+    /**
      * Separable Catmull-Rom bicubic upscaler operating in premultiplied RGBA space
      * followed by a mild edge-preserving unsharp mask and crisp alpha tightening.
-     * Prevents enlarged 128x128 sprites from looking blurred or faded.
+     * Prevents enlarged 128x128 sprites (up to 15 cm) from looking blurred or faded.
      */
     private fun upscaleCrisp(src: Bitmap, targetMaxDim: Int, sharpenEdges: Boolean): Bitmap {
         val sw = src.width
@@ -308,7 +369,7 @@ object PetSpriteCache {
 
         // Convert back to straight ARGB pixels with gentle edge-preserving sharpen & crisp alpha curve
         val outPixels = IntArray(dw * dh)
-        val sharpAmount = if (sharpenEdges) 0.45f else 0f
+        val sharpAmount = if (sharpenEdges) 0.38f else 0f
         for (y in 0 until dh) {
             val row = y * dw
             val rowUp = (y - 1).coerceAtLeast(0) * dw
@@ -316,18 +377,18 @@ object PetSpriteCache {
             for (x in 0 until dw) {
                 val i = row + x
                 val rawA = outA[i]
-                if (rawA < 4f) {
+                if (rawA < 6f) {
                     outPixels[i] = 0
                     continue
                 }
-                // Tighten smeared edge alpha without hard-aliasing smooth curves
+                // Tighten smeared edge alpha so enlarged pets stay solid and never look faded
                 val normA = (rawA / 255f).coerceIn(0f, 1f)
-                val crispNormA = if (normA >= 0.88f) {
+                val crispNormA = if (normA >= 0.80f) {
                     1f
-                } else if (normA <= 0.12f) {
+                } else if (normA <= 0.14f) {
                     0f
                 } else {
-                    val s = (normA - 0.12f) / 0.76f
+                    val s = (normA - 0.14f) / 0.66f
                     (s * s * (3f - 2f * s)).coerceIn(0f, 1f)
                 }
                 val finalA = (crispNormA * 255f).roundToInt().coerceIn(0, 255)

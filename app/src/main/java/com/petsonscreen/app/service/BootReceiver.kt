@@ -3,6 +3,7 @@ package com.petsonscreen.app.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.petsonscreen.app.data.LifeAssistantRepository
 import com.petsonscreen.app.data.PetPreferencesRepository
 
 class BootReceiver : BroadcastReceiver() {
@@ -14,6 +15,8 @@ class BootReceiver : BroadcastReceiver() {
             if (prefs.enabled) {
                 PetOverlayService.syncServiceState(context, prefs)
             }
+            val alarms = LifeAssistantRepository.getInstance(context).alarms.value
+            AssistantAlarmScheduler.rescheduleAll(context, alarms)
         }
     }
 }

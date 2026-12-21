@@ -1,0 +1,1006 @@
+Apply PetChat 0.5 to the native Android project karthik642006/Pets-on-screen-final. Merge this unified diff against the original Kotlin project. Preserve unrelated edits. For an existing v0.3 or v0.4 installation, keep matching changes, replace PetChat.kt, remove the old Nano.kt adapter and its genai-prompt dependency if unused elsewhere. Keep app/src/main/assets/petbrain/model.json and companion.json. No cloud API, no extra SDK and no Python runtime. Keep minSdk 26. Verify the Speak overlay offers Type instead and opens typing without microphone permission. Test the app on Android 8 and a current Android version, compile the debug build and report results. Do not publish the app.
+
+diff --git a/app/src/main/java/com/petsonscreen/app/ai/LocalAnswers.kt b/app/src/main/java/com/petsonscreen/app/ai/LocalAnswers.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/petsonscreen/app/ai/LocalAnswers.kt
+@@ -0,0 +1,110 @@
++package com.petsonscreen.app.ai
++
++import kotlin.math.ln
++import kotlin.math.sqrt
++
++/** Fit a small TF-IDF index once, on the first background question.
++ * Similarity can return text only. It never proposes an animation or device action.
++ */
++internal class LocalAnswers(base: Map<String,String>) {
++    private val more = """
++why do penguins huddle|why do penguins gather together|Penguins huddle to conserve heat. They take turns moving between the cold edge and the warmer center.
++why do cats purr|why does a cat purr|Cats often purr when relaxed. They can also purr to comfort themselves when stressed.
++why do dogs wag their tails|why does a dog wag its tail|Dogs use their tails to communicate. A wag can mean excitement, curiosity or uncertainty.
++why do dogs bark|Dogs bark to communicate. They might be excited, startled or trying to get your attention.
++why do lions roar|why does a lion roar|Lions roar to communicate with their pride and warn other lions about their territory.
++what do lions eat|what does a lion eat|Lions are carnivores. They mostly eat animals such as zebras and wildebeest.
++a group of lions|what is a group of lions called|A group of lions is called a pride.
++why do birds fly|how do birds fly|Birds use their wings to generate lift and push air backward to move forward.
++how do fish breathe|Fish use gills to take oxygen from water.
++why do we sleep|why do humans sleep|Sleep helps your brain organize memories and gives your body time to recover.
++why do stars twinkle|Moving layers of air bend starlight slightly, making stars appear to flicker.
++why does the moon shine|The Moon reflects light from the Sun. It doesn't produce its own visible light.
++why is the ocean blue|why is sea water blue|Water absorbs red light more strongly than blue light. Tiny particles and reflections also affect the color.
++why do leaves look green|why are leaves green|Chlorophyll absorbs red and blue light and reflects more green light.
++why do we have seasons|Earth's axis is tilted. As Earth goes around the Sun, each hemisphere gets different amounts of sunlight.
++how many planets are there in the solar system|how many planets are there in our solar system|Our solar system has eight planets. Earth is the third from the Sun.
++name the planets|list the planets|Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus and Neptune, in order from the Sun.
++a black hole|black hole|A black hole is a region of space where gravity is so strong that even light cannot escape from inside its boundary.
++a galaxy|galaxy|A galaxy is a huge group of stars, gas and dust held together by gravity. We live in the Milky Way.
++a solar eclipse|solar eclipse|A solar eclipse happens when the Moon passes between Earth and the Sun and blocks part or all of the Sun from view.
++a lunar eclipse|lunar eclipse|A lunar eclipse happens when the Moon passes through Earth's shadow.
++a light year|light year|A light-year is the distance light travels in one year, about 9.46 trillion kilometers.
++how many continents are there|name the continents|In the seven-continent model they are Africa, Antarctica, Asia, Australia, Europe, North America and South America.
++the largest continent|largest continent|Asia is the largest continent by area.
++the tallest mountain|the highest mountain in the world|Mount Everest has the highest summit above sea level.
++the largest country by area|the biggest country in the world|Russia is the largest country by land area.
++the smallest country in the world|Vatican City is the smallest country by area.
++how many days in a year|how many days are there in a year|A normal year has 365 days. A leap year has 366.
++how many hours in a day|how many hours are in a day|A standard day has 24 hours.
++how many minutes in an hour|how many minutes are in an hour|One hour has 60 minutes.
++how many seconds in an hour|An hour contains 3,600 seconds.
++a prime number|prime number|A prime number is a whole number greater than one with exactly two positive divisors, one and itself. Examples include 2, 3 and 5.
++a triangle|triangle|A triangle is a shape with three straight sides and three corners.
++a fraction|fraction|A fraction describes a share of something. One of four equal slices is one quarter.
++an algorithm|algorithm|An algorithm is a sequence of steps for solving a problem. A recipe is a familiar example.
++coding|programming|Coding means writing instructions that a computer can follow.
++a robot|robot|A robot is a machine that senses or acts on its surroundings by following instructions.
++a smartphone|smartphone|A smartphone is a pocket computer that can make calls, run apps and connect to the internet.
++android|Android is an operating system used on phones, tablets and other devices.
++wifi|wi fi|Wi-Fi lets nearby devices connect to a network using radio waves.
++bluetooth|Bluetooth lets nearby devices communicate wirelessly, such as a phone and headphones.
++a cpu|cpu|A CPU is a central processing unit. It carries out instructions for your device.
++ram|RAM is short-term working memory for the apps your device is using right now.
++a chatbot|chatbot|A chatbot is software that responds to messages in a conversation.
++a language model|large language model|A language model learns patterns in text and uses them to predict or generate words.
++a cloud|clouds|how are clouds formed|Clouds form when water vapor cools into tiny droplets of water or ice crystals.
++thunder|what causes thunder|Lightning heats the air very quickly. The expanding air creates a sound wave called thunder.
++sound|Sound is a vibration that travels through materials such as air, water or solids.
++electricity|Electricity involves electric charges. Moving charges in a wire form an electric current.
++oxygen|Oxygen is an element in the air that our bodies use to release energy from food.
++an atom|atom|An atom is a tiny unit of an element, with electrons surrounding a nucleus.
++are you hungry|I could go for a pixel-sized snack. What are you having?
++are you sleeping|are you awake|I'm awake! I was just resting my pixels.
++are you happy|I'm happy to see you. What made you smile today?
++can you talk|can you speak|I can chat in this bubble. If your phone has a compatible voice, you can hear my replies too.
++are you a robot|are you an ai|I'm a virtual pet with a little offline brain. Ask me a question or tell me to dance!
++what is your hobby|what do you like to do|I love exploring the edges of your screen and showing off my dance moves.
++tell me a riddle|give me a riddle|What has hands but can't clap? A clock!
++tell me another joke|Why did the computer go to sleep? It needed to recharge its batteries!
++tell me another story|A small cloud wanted to paint the sky. After a shower, the Sun helped it draw a rainbow.
++say something nice|You took a moment to say hello. That small act of kindness counts.
++    """.trim().lines().flatMap { row ->
++        val fields = row.split('|')
++        fields.dropLast(1).map { it to fields.last() }
++    }.toMap()
++    private val data = base + more
++    private val ignored = setOf("the","a","an","please","could","you","can","tell","me","about","is","are","what","how","does","do","why","of","in","to","for","there")
++    private fun terms(s:String): Set<String> = buildSet {
++        for (w in s.split(' ')) {
++            if (w.isBlank() || w in ignored) continue
++            add("w:$w")
++            if (w.length >= 4) ("^"+w+"$").windowed(3).forEach { add("g:$it") }
++        }
++    }
++    private val samples = data.map { terms(it.key) to it.value }
++    private val counts = samples.flatMap { it.first }.groupingBy { it }.eachCount()
++    private fun weight(t:String):Double {
++        val idf = 1.0 + ln((1.0+samples.size)/(1.0+(counts[t] ?: 0)))
++        return idf*idf*(if(t.startsWith("w:")) 1.5 else 1.0)
++    }
++    private val norms = samples.map { sqrt(it.first.sumOf(::weight)) }
++    fun retrieve(s:String):String? {
++        data[s]?.let { return it }
++        if (s.length !in 5..100 || s.any { it.isDigit() } ||
++            s.split(' ').any { it in setOf("never","not","no","don","dont","without","or","and","except","instead") }) return null
++        val query = terms(s)
++        if (query.isEmpty()) return null
++        val norm = sqrt(query.sumOf(::weight))
++        val scores = mutableMapOf<String,Double>()
++        samples.forEachIndexed { i,(terms,answer) ->
++            if(norms[i] == 0.0) return@forEachIndexed
++            val dot = query.sumOf { if(it in terms) weight(it) else 0.0 }
++            val score = dot/(norm*norms[i])
++            if (score > .50) scores[answer] = maxOf(score,scores[answer] ?: 0.0)
++        }
++        val best = scores.entries.sortedByDescending { it.value }
++        val first = best.firstOrNull() ?: return null
++        return first.key.takeIf { first.value >= .78 && first.value-(best.getOrNull(1)?.value ?: 0.0) >= .09 }
++    }
++}
+diff --git a/app/src/main/java/com/petsonscreen/app/ai/PetBrain.kt b/app/src/main/java/com/petsonscreen/app/ai/PetBrain.kt
+--- a/app/src/main/java/com/petsonscreen/app/ai/PetBrain.kt
++++ b/app/src/main/java/com/petsonscreen/app/ai/PetBrain.kt
+@@ -45,7 +45,7 @@
+ 
+ /**
+  * Local offline multilingual intent classifier & response router for Pets on Screen
+- * (PetBrain Global v0.2). Uses bundled quantized weights (`assets/petbrain/model.json`)
++ * (PetBrain Global v0.3). Uses bundled quantized weights (`assets/petbrain/model.json`)
+  * and localized response tables (`assets/petbrain/companion.json`) with zero network calls.
+  *
+  * Safety contract: only deterministic exact/canonical aliases may auto-dispatch.
+@@ -106,6 +106,8 @@
+         // Actions
+         val actionsObj = companionJson.getJSONObject("actions")
+         actions = buildMap {
++            put("SIT", PetBrainAction("PLAY_ANIMATION","sit"))
++            put("DISABLE_OVERLAY", PetBrainAction("DISABLE_OVERLAY",""))
+             val keys = actionsObj.keys()
+             while (keys.hasNext()) {
+                 val k = keys.next()
+@@ -171,8 +173,178 @@
+         }
+     }
+ 
++    // Additional labeled examples for the nearest-neighbour model. No new asset needed.
++    private val examples = """
++DANCE|little dance|dans|dancing|dance moves|do a little dance|bust a move|shake a leg|show me your moves|show your moves|groove|boogie|dance pannu|dance aadu|dance podu|dance kaatu|oru dance aadu|oru dance podu|oru dance pannu|kuthu dance|aadi kaatu|aadu da|டான்ஸ் ஆடு|டான்ஸ் பண்ணு|டான்ஸ் போடு|ஒரு டான்ஸ் ஆடு|ஆடு|ஆடுங்க|ஆடி காட்டு|नाच कर दिखाओ|डांस करो|dance karo|naacho|bailar|bailes|danser|dançar|tanzen|menari
++JUMP|jumping|leap|bounce|jump up high|jump really high|hop up|hop around|do a little jump|jump pannu|jump adi|kudhi|kudhi da|kuthi kaatu|eguru|குதிக்கவும்|குதிச்சு காட்டு|ஜம்ப் பண்ணு|कूद कर दिखाओ|jump karo|salta alto|saute haut|跳一下
++WALK|walking|take a stroll|go for a walk|walk across the screen|walk on my screen|roam around|go walking|walk pannu|nada|nadandhu po|nadandhu va|நடந்து வா|நடக்கவும்|நடந்து காட்டு|चलो घूमते हैं|chalo
++MOVE_LEFT|left|to the left|go to the left|move to the left|move to my left|walk left|go to the left side|move a little to the left|turn left|shift left|slide left|slide over to the left|slide to the left|left side po|left pakkam po|left la po|left side ku po|idathu pakkam po|இடப்பக்கம் போ|லெப்ட் சைடு போ|இடது பக்கமாக போ|बाएं जाओ|left jao|a la izquierda|à gauche|向左
++MOVE_RIGHT|right|to the right|go to the right|move to the right|move to my right|walk right|go to the right side|move a little to the right|turn right|shift right|slide right|slide over to the right|slide to the right|right side po|right pakkam po|right la po|right side ku po|valathu pakkam po|வலப்பக்கம் போ|ரைட் சைடு போ|வலது பக்கமாக போ|दाएं जाओ|right jao|a la derecha|à droite|向右
++SIT|sit|sit down|take a seat|have a seat|sit here|sit quietly|sit pannu|ukkaru|utkaru|உட்கார்|உக்காரு|அமரு|बैठो|बैठ जाओ|baith jao|siéntate|assieds toi|setz dich|sente se|اجلس|座って|坐下|앉아|duduk
++HOLD|wait|stay|pause|stay still|stay there|stay put|hold still|hold on|stand there|don't move|dont move|stop moving|nillu|inga nillu|நில்|இங்கே நில்|रुको|ruko
++STOP|stop dancing|stop walking|stop jumping|stop playing|stop it|cancel|stop emote|stop the animation|cancel emote|stop the dance|stop pannu|niruthunga|நிறுத்துங்க|बंद कर दो
++DISABLE_OVERLAY|turn off pets on screen|disable the pet overlay|turn off the pet overlay|disable pets on screen
++RESUME|continue|carry on|go on|unpause|start moving|keep moving|walk again|thirumba nada|தொடரு|தொடர்ந்து நட
++SLEEP|nap|go to bed|fall asleep|sleep tight|go take a nap|take some rest|have a nap|go sleep|sleep pannu|thoongu da|thungu|thoongunga|தூங்க போ|தூங்குங்க|தூங்கு டா|so jao
++WAKE|wake|wakey wakey|wake up sleepyhead|time to wake up|wake up now|ezhunthiru|elundhuru|எழுந்திரு டா|எந்திரி|எழுந்திருங்க|utho
++EMOTE_HELICOPTER|chopper|heli copter|helicopter emote|billionaire s command|billionaires command|call your chopper|call your helicopter|call the chopper|call the helicopter|summon a helicopter|bring me a helicopter|helicopter podu|helicopter kaatu|helicopter kondu va|helicopter la va|ஹெலிகாப்டர் காட்டு|हेलीकॉप्टर दिखाओ
++EMOTE_CAR|supercar|super car|gold car|golden supercar|car emote|golden sports car|supercar flower shower|super car flower shower|car flower shower|bring me the car|bring the golden car|car kondu va|car podu|car kaatu|கார் காட்டு|கார் எடுத்து வா|கார்|गाड़ी लाओ
++EMOTE_HORSE|stallion|royal inferno ride|royal inferno stallion|ride a horse|ride the horse|fire horse|white horse|horse ride|horse riding|kuthirai|horse podu|horse kaatu|குதிரை காட்டு|குதிரையில் வா
++EMOTE_TRANSFORM|transformation|transform yourself|special move|special action|change form|lion transformation|transform aagu|உருமாற்றம்
++OPEN_SETTINGS|settings menu|open the settings|go to settings|open pet settings|settings open pannu|settings kholo|செட்டிங்ஸ் திற
++OPEN_EMOTES|emote list|open the emote menu|open emote menu|list emotes|show emotes|all emotes|emotes kaatu|எமோட் காட்டு
++THEME_ICE|ice|frost|blue fire|frost crystal|blue flame ring|ice mode|ice ring|icy ring|blue ring|ice podu|ஐஸ் ரிங்
++THEME_FIRE|fire|flames|flame|fire mode|red ring|fire ring podu|ஃபயர் ரிங்
++THEME_FLOWER|flowers|flower|floral|floral vine|flower theme|flower ring podu|பூ ரிங்
++GREETING|hey there buddy|hi|hey|hello|hii|hiii|helo|hey there|good morning|good evening|good afternoon|vanakkam|வணக்கம்|ஹாய்|namaste|hola|bonjour|oi|こんにちは|你好
++HOW_ARE_YOU|how are you|how are u|how r u|how is it going|how s it going|how are you doing|what s up|epdi iruka|eppadi irukka|epdi irukinga|எப்படி இருக்க|எப்படி இருக்கீங்க|kaise ho|cómo estás
++IDENTITY|who are you|what is your name|what s your name|whats your name|your name|tell me your name|un peru enna|nee yaaru|உன் பெயர் என்ன|உன் பேரு என்ன|तुम्हारा नाम क्या है
++RECALL_NAME|what is my name|what s my name|whats my name|do you remember my name|do you know my name|who am i|en peru enna|என் பேரு என்ன
++JOKE|joke|a joke|tell me a joke|tell a joke|make me laugh|say something funny|tell me something funny|joke sollu|oru joke sollu|ஜோக் சொல்லு|ஒரு ஜோக் சொல்லு|joke sunao
++SAD|i feel sad|i m sad|i am sad|i am feeling down|i feel lonely|i m lonely|i had a bad day|i am upset|i miss you|i m not happy|i am not happy|feeling low|kashtama iruku|romba sad ah iruku|மனசு சரியில்லை|எனக்கு வருத்தமா இருக்கு
++HAPPY|i am happy|i m happy|i feel great|i feel happy|i am excited|i m so happy|i am not sad|semma happy|ரொம்ப சந்தோஷம்
++ENCOURAGEMENT|motivate me|encourage me|cheer me up|i need motivation|give me motivation|motivate pannu|ஊக்கம் கொடு
++CAPABILITIES|help|help me|what can you do|show me what you can do|what are your commands|commands|enna pannuva|உன்னால என்ன செய்ய முடியும்
++THANKS|thank you|thanks|thank you so much|thanks a lot|nandri|நன்றி
++GOODBYE|bye|goodbye|see you|see you later|good night|bye bye|poitu varen|போயிட்டு வரேன்
++AFFECTION|i love you|love you|you re cute|you are cute|good boy|good girl|you are my best friend|you re my friend|i like you|love you da|உன்னை பிடிக்கும்
++BORED|i am bored|i m bored|i feel bored|bore adikuthu|போர் அடிக்குது
++    """.trimIndent()
++
++    private val samples by lazy {
++        buildMap<String,String> {
++            putAll(exactAliases)
++            putAll(canonicalAliases)
++            localizedCommands.values.forEach { bank -> bank.forEach { (k,v) ->
++                if (v.isNotBlank()) put(normalize(v), k)
++            } }
++            examples.lines().forEach { row ->
++                val parts = row.split('|')
++                parts.drop(1).forEach { put(normalize(it), parts.first()) }
++            }
++        }
++    }
++    private val prefixes = listOf("i would like you to","i want you to","would you mind","could you","can you","can u","will you","would you","could u","let me see","let s see those","let s see","show me a","show me your","show me the","show me","show the","show","a little","the","play the","play","bring out","switch the ring to","change the ring to","change your ring to","change to","switch to","put on","do the","do a","give me","hey","hi","hello","ok","okay","please","pls","plz","kindly","just","buddy","sheru bhai","sharu bhai","sheru","sharu","black panther","bro","boss","konjam","oru","டேய்","கொஞ்சம்","ஒரு","கொஞ்சம்","ஷெரு பாய்","कृपया","por favor","bitte","tolong","s il te plaît","من فضلك")
++    private val suffixes = listOf("for me","right now","now","please","pls","plz","once","again","a bit","a little","for us","buddy","bro","boss","da","pa","pannu","pannunga","podu","kaatu","kattu","டா","பா","பண்ணு","காட்டு","por favor","bitte","s il te plaît")
++    private val negative = Regex("""(?:^| )(?:no|not|don t|dont|never|can t|cannot|cant|without|avoid|won t|wont|shouldn t|shouldnt|stop|cancel|vendam|venda|vena|venam|pannatha|pannadha|aadatha|aadadha|mat|nahi|வேண்டாம்|வேணாம்|மாட்டேன்|मत|नहीं|ne|pas|nicht|kein|não|لا|jangan)(?: |$)|不要|别|ないで|しない|하지 마|க்காதே|ாதே|ாதீங்க""")
++    private val ambiguous = Regex("""(?:^| )(?:then|or|instead|and|but|apram|aprom|illana|மற்றும்|பிறகு|और|या)(?: |$)""")
++    private fun blocked(s: String) = negative.containsMatchIn(s) || ambiguous.containsMatchIn(s)
++
++    // Optimal string alignment distance with adjacent transpositions, bounded to short inputs.
++    private fun distance(a: String, b: String): Int {
++        var older = IntArray(b.length + 1)
++        var prev = IntArray(b.length + 1) { it }
++        var row = IntArray(b.length + 1)
++        for (i in 1..a.length) {
++            row[0] = i
++            for (j in 1..b.length) {
++                row[j] = minOf(row[j-1]+1, prev[j]+1, prev[j-1] + if (a[i-1]==b[j-1]) 0 else 1)
++                if (i>1 && j>1 && a[i-1]==b[j-2] && a[i-2]==b[j-1])
++                    row[j] = minOf(row[j],older[j-2]+1)
++            }
++            val tmp = older
++            older = prev
++            prev = row
++            row = tmp
++        }
++        return prev.last()
++    }
++
++    private fun reject() = PetBrainPrediction(UNKNOWN_INTENT,UNKNOWN_INTENT,0f,0f,0f)
++    private fun match(k: String, score: Float = 1f, gap: Float = 1f) =
++        PetBrainPrediction(k,k,score,gap,1f)
++
++    fun predict(text: String): PetBrainPrediction = classify(text,"Sheru Bhai")
++    private fun classify(text: String, pet: String): PetBrainPrediction {
++        if (text.length > MAX_INPUT_LEN) return reject()
++        var s = normalize(text)
++        if (s.isBlank()) return reject()
++        val name = normalize(pet).takeIf { it.isNotBlank() && it !in samples && !blocked(it) }
++        repeat(10) {
++            samples[s]?.let { return match(it) }
++            if (s.endsWith(" now")) samples[s.removeSuffix(" now")]?.let { return match(it) }
++            val head = name?.takeIf { s.startsWith("$it ") } ?: prefixes.firstOrNull { s.startsWith("$it ") }
++            val tail = name?.takeIf { s.endsWith(" $it") } ?: suffixes.firstOrNull { s.endsWith(" $it") }
++            if (tail != null && tail != "right now") samples[s.removeSuffix(" $tail")]?.let { return match(it) }
++            when {
++                head != null -> s = s.removePrefix("$head ")
++                tail != null -> s = s.removeSuffix(" $tail")
++                else -> return infer(s)
++            }
++        }
++        return reject()
++    }
++
++    private fun infer(s: String): PetBrainPrediction {
++        if (blocked(s) || s.length > 100) return reject()
++        val mood = Regex("""(?:i m|i am|i feel|i m feeling|i am feeling|feeling) (?:(?:so|really|very|a bit|quite) )?(sad|down|lonely|upset|unhappy|happy|excited|great|bored)(?: today| lately| tonight)?""").matchEntire(s)
++        if (mood != null) return match(when (mood.groupValues[1]) {
++            "bored" -> "BORED"
++            "happy","excited","great" -> "HAPPY"
++            else -> "SAD"
++        })
++        if (s.startsWith("i ") || s.startsWith("my ") || s.startsWith("what is a ") ||
++            s.startsWith("why ") || s.startsWith("how to ") || s.startsWith("do you like "))
++            return reject()
++        if (s.length in 4..42 && s !in setOf("shop","shopper","ship","dump","pump","bump","lamp","talk","wall","life","light","night","fight","song","sing","test","best","west","east","seat","meet","hair","hear","care","hot","rain","house","heart","love","helpful")) {
++            val perClass = mutableMapOf<String,Float>()
++            for ((example,k) in samples) {
++                if (k == "DISABLE_OVERLAY" || k == UNKNOWN_INTENT || example.length < 4) continue
++                val len = maxOf(example.length,s.length)
++                val limit = if (len >= 9) 2 else 1
++                if (len <= 5 && s.length == example.length && s.toSet() != example.toSet()) continue
++                if (kotlin.math.abs(example.length-s.length)>limit) continue
++                if (example.contains(" ") && !s.contains(" ") && len > 8) continue
++                val d = distance(s,example)
++                if (d <= limit) perClass[k] = maxOf(perClass[k] ?: 0f,1f-d.toFloat()/len)
++            }
++            val rank = perClass.entries.sortedByDescending { it.value }
++            if (rank.isNotEmpty()) {
++                val gap = rank.first().value - (rank.getOrNull(1)?.value ?: 0f)
++                return if (gap >= .08f) match(rank.first().key,rank.first().value,gap) else reject()
++            }
++        }
++        val p = linearPrediction(s)
++        if (p.intent in actions || p.confidence < .48f || p.margin < .2f || p.coverage < .55f)
++            return p.copy(intent=UNKNOWN_INTENT)
++        return p
++    }
++
++    /** Keep the first transcript authoritative for negations. Never execute an alternate silently. */
++    fun respondAlternatives(transcripts: List<String>, petName: String = "Sheru Bhai",
++        userName: String? = null, language: String = "en"): PetBrainTurn {
++        val first = transcripts.firstOrNull().orEmpty()
++        val top = respond(first,petName,userName,language)
++        if (first.isBlank() || first.length > MAX_INPUT_LEN || blocked(normalize(first)) ||
++            top.intent != UNKNOWN_INTENT && top.action == null) return top
++        val others = transcripts.take(5).drop(1).filter { it.isNotBlank() && it.length <= MAX_INPUT_LEN }
++        val turns = others.map { respond(it,petName,userName,language) }.filter { it.intent != UNKNOWN_INTENT }
++        val conflict = others.any { blocked(normalize(it)) } || turns.any { it.intent != top.intent }
++        if (top.action != null && !conflict) return top
++        val chosen = if (top.action != null) top else {
++            if (others.any { blocked(normalize(it)) } || turns.map { it.intent }.distinct().size != 1) return top
++            turns.first()
++        }
++        if (chosen.action == null || chosen.requiresConfirmation) return chosen
++        return chosen.copy(requiresConfirmation=true,reply=confirmation(chosen.intent,language,chosen.action))
++    }
++
++    private fun confirmation(intent: String, language: String, action: PetBrainAction): String {
++        val cmd = when (intent) {
++            "DISABLE_OVERLAY" -> "turn off Pets on Screen"
++            "SIT" -> mapOf("ta" to "உட்கார்","tanglish" to "ukkaru","hi" to "बैठो","es" to "siéntate",
++                "fr" to "assieds-toi","de" to "setz dich","pt" to "sente-se","ar" to "اجلس","ja" to "座って",
++                "zh" to "坐下","ko" to "앉아","id" to "duduk")[language] ?: "sit down"
++            else -> localizedCommands[language]?.get(intent)?.takeIf { it.isNotBlank() }
++                ?: mapOf("MOVE_LEFT" to "move left","MOVE_RIGHT" to "move right","THEME_ICE" to "use the ice ring",
++                    "THEME_FIRE" to "use the fire ring","THEME_FLOWER" to "use the flower ring")[intent]
++                ?: action.id.ifBlank { action.type }.replace('_',' ').lowercase(Locale.ROOT)
++        }
++        return (localizedReplies[language]?.get("CONFIRM") ?: "Did you mean {command}?").replace("{command}",cmd)
++    }
++
+     /** Runs the quantized linear classifier on normalized text features. */
+-    fun predict(text: String): PetBrainPrediction {
++    private fun linearPrediction(text: String): PetBrainPrediction {
+         val clipped = if (text.length > MAX_INPUT_LEN) text.substring(0, MAX_INPUT_LEN) else text
+         val feats = extractFeatures(clipped)
+         val matchedIds = ArrayList<Int>(feats.size)
+@@ -265,26 +437,31 @@
+             ?: exactAliases[normalized]
+             ?: exactAliases[trimmedPlease]
+ 
+-        val prediction = predict(clipped)
+-        val intent = explicit ?: prediction.intent
++        val prediction = classify(text,petName)
++        val intent = prediction.intent
+         val locReplies = localizedReplies[language].orEmpty()
+         val cleanUser = userName?.trim().orEmpty()
+ 
+         val action = actions[intent]
+-        val requiresConfirmation = action != null && explicit == null
++        val requiresConfirmation = action != null && explicit != intent
+ 
+         val reply = when {
+-            action != null -> {
+-                if (requiresConfirmation) {
+-                    val cmdLabel = localizedCommands[language]?.get(intent)
+-                        ?.takeIf { it.isNotBlank() }
+-                        ?: (action.id.ifBlank { action.type }).replace('_', ' ').lowercase(Locale.ROOT)
+-                    (locReplies["CONFIRM"] ?: "Did you mean {command}?")
+-                        .replace("{command}", cmdLabel)
+-                } else {
+-                    locReplies["OK"] ?: "Okay."
+-                }
+-            }
++            action != null -> if (requiresConfirmation) confirmation(intent,language,action)
++                else locReplies["OK"] ?: responses[intent]?.firstOrNull() ?: "Okay!"
++            intent == "AFFECTION" -> when (language) {
++                "ta" -> "உங்க கூட இருக்கிறது எனக்கும் ரொம்ப பிடிக்கும்!"
++                "tanglish" -> "Unga kooda irukka enakkum romba pidikkum!"
++                else -> "You made my day! I love hanging out with you."
++            }
++            intent == "BORED" -> when (language) {
++                "ta" -> "ஒரு ஜோக் சொல்லவா, இல்ல டான்ஸ் ஆடவா?"
++                "tanglish" -> "Oru joke sollava, illa dance aadava?"
++                else -> "Want a joke or a dance? Say ‘tell me a joke’ or ‘dance’."
++            }
++            intent == UNKNOWN_INTENT && language == "en" ->
++                "I’m not sure what you meant. Try one request, like ‘jump’ or ‘tell me a joke’."
++            intent == UNKNOWN_INTENT && language == "ta" -> "சரியா புரியல. ‘குதி’ அல்லது ‘ஜோக் சொல்லு’ மாதிரி ஒண்ணு சொல்லுங்க."
++            intent == UNKNOWN_INTENT && language == "tanglish" -> "Puriyala boss. ‘Jump pannu’ illa ‘joke sollu’ nu sollunga."
+             intent == "RECALL_NAME" && cleanUser.isEmpty() -> {
+                 locReplies["NO_NAME"] ?: "I do not know your name yet."
+             }
+@@ -294,7 +471,8 @@
+                     localized
+                 } else {
+                     val pool = responses[intent] ?: responses[UNKNOWN_INTENT].orEmpty()
+-                    if (pool.isNotEmpty()) pool[random.nextInt(pool.size)]
++                    val english = pool.filterNot { line -> line.any { it in '\u0B80'..'\u0BFF' } || line.startsWith("Vanakkam") || line.startsWith("Puriyala") }
++                    if (english.isNotEmpty()) english[random.nextInt(english.size)]
+                     else "I did not understand that."
+                 }
+                 raw.replace("{pet}", petName).replace("{user}", cleanUser)
+diff --git a/app/src/main/java/com/petsonscreen/app/ai/PetChat.kt b/app/src/main/java/com/petsonscreen/app/ai/PetChat.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/petsonscreen/app/ai/PetChat.kt
+@@ -0,0 +1,241 @@
++package com.petsonscreen.app.ai
++
++import java.math.BigDecimal
++import java.math.MathContext
++import java.time.ZonedDateTime
++import java.time.format.DateTimeFormatter
++import java.util.Locale
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++
++/** One instance per service. The previous Q&A expires after two minutes or on a pet change. */
++internal class PetChat {
++    private val lock = Mutex()
++    private var previous = ""
++    private var owner = ""
++    private var until = 0L
++
++    suspend fun respond(brain: PetBrain, transcripts: List<String>, petName: String,
++                        userName: String?, language: String, petId: Int): PetBrainTurn = lock.withLock {
++        val raw = transcripts.firstOrNull()?.trim().orEmpty()
++        val q = PetBrain.normalize(raw.take(500))
++        val key = "$petId/$language/$petName"
++        if (key != owner || System.nanoTime() > until) previous = ""
++        owner = key
++        val primary = brain.respond(raw,petName,userName,language)
++        val question = Regex("""^(what|who|when|why|how|where|which|whose|whats|is|are|does|do|tell me about|explain|define|calculate|can you explain|can you tell me|என்ன|ஏன்|எப்படி|யார்|क्या|कौन)\b""").containsMatchIn(q) ||
++            raw.endsWith("?") || q.endsWith(" enna") || q.endsWith(" என்ன")
++        val followUp = if (previous.startsWith("User:") &&
++            previous.substringBefore("\n").contains("capital",ignoreCase=true) &&
++            previous.substringAfter("Pet: ") in capitals.values)
++            Regex("""^(?:and|what about|how about) (?:the )?(.+)""").matchEntire(q)?.let { capitals[it.groupValues[1]] }
++            else null
++        val direct = primary.action != null && !primary.requiresConfirmation
++        val local = if (raw.length <= 500 && !direct && !q.startsWith("do not ")) followUp ?: basic(raw,q,language,petName) else null
++        val turn = if (local != null || question && primary.action==null) primary else
++            brain.respondAlternatives(transcripts,petName,userName,language)
++        if (raw.isBlank() || raw.length > 500 || q.isBlank()) return@withLock primary
++        val personal = (!question || turn.prediction.confidence == 1f) && turn.intent in setOf("RECALL_NAME","IDENTITY","CAPABILITIES","HOW_ARE_YOU","JOKE")
++        val ordinary = (!question || turn.action != null) && turn.intent != "UNKNOWN"
++        if (local == null && (personal || ordinary || turn.action != null && turn.requiresConfirmation &&
++                q.startsWith("can you ") && !q.startsWith("can you explain"))) {
++            previous = ""
++            return@withLock turn
++        }
++        fun text(answer: String, intent: String): PetBrainTurn {
++            return primary.copy(intent=intent,reply=answer,action=null,requiresConfirmation=false,
++                prediction=PetBrainPrediction(intent,intent,0f,0f,0f))
++        }
++        if (local == null && Regex("""^(don t|dont|never|no|do not|stop|வேண்டாம்|मत)\b""").containsMatchIn(q))
++            return@withLock text(unknown(language),"UNKNOWN")
++        val response = local
++        if (response == null) {
++            previous = ""
++            return@withLock text(unknown(language),"UNKNOWN")
++        }
++        previous = "User: ${if (followUp != null) "capital follow-up" else raw}\nPet: $response"
++        until = System.nanoTime() + 120_000_000_000L
++        text(response,"LOCAL_QA")
++    }
++
++    private fun unknown(lang: String) = when(lang) {
++        "ta" -> "அதற்கான பதில் எனக்குத் தெரியல. ஒரு கணக்கு கேளுங்க அல்லது ஒரு ஜோக் கேளுங்க!"
++        "tanglish" -> "Adhu enakku theriyala. Oru sum illa joke kelunga!"
++        "hi" -> "मुझे इसका जवाब नहीं पता। कोई आसान गणित का सवाल पूछो।"
++        "es" -> "No sé la respuesta. Prueba con una suma o pídeme un chiste."
++        else -> "I don't know that one yet. Try asking why the sky is blue, or give me a sum."
++    }
++
++    private val number = """(-?\d{1,12}(?:\.\d{1,6})?)"""
++    private val calculation = Regex("""$number\s*(plus|minus|times|multiplied by|divided by|into|over|percent of|% of|[+×x*/÷-])\s*$number""")
++    private val words = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ")
++    private val wordPattern = Regex("""\b(${words.joinToString("|")})\b""")
++    private fun math(raw: String, lang: String): String? {
++        val s = raw.lowercase(Locale.ROOT).trimEnd('?', '.', '!', ' ').replace('−','-')
++            .replace(Regex("""^(?:what is|what's|whats|calculate|solve|how much is|tell me|என்ன)\s+"""),"")
++            .removeSuffix(" equals").removeSuffix(" enna").removeSuffix(" என்ன")
++        val m = calculation.matchEntire(wordPattern.replace(s) { words.indexOf(it.value).toString() }) ?: return null
++        val (left,op,right) = m.destructured
++        val a = BigDecimal(left)
++        val b = BigDecimal(right)
++        val result = when(op) {
++            "+","plus" -> a+b
++            "-","minus" -> a-b
++            "percent of","% of" -> (a*b).movePointLeft(2)
++            "/","÷","over","divided by" -> {
++                if (b.signum()==0) return when(lang) {
++                    "ta" -> "பூஜ்ஜியத்தால் வகுக்க முடியாது."
++                    "tanglish" -> "Zero vaala divide panna mudiyaadhu."
++                    else -> "Division by zero is undefined."
++                }
++                a.divide(b,MathContext.DECIMAL64)
++            }
++            else -> a*b
++        }
++        return result.stripTrailingZeros().toPlainString()
++    }
++
++    private val capitals = """
++austria|Vienna
++belgium|Brussels
++netherlands|Amsterdam
++sweden|Stockholm
++norway|Oslo
++denmark|Copenhagen
++finland|Helsinki
++ireland|Dublin
++portugal|Lisbon
++poland|Warsaw
++greece|Athens
++turkey|Ankara
++saudi arabia|Riyadh
++qatar|Doha
++maldives|Malé
++bhutan|Thimphu
++malaysia|Kuala Lumpur
++philippines|Manila
++vietnam|Hanoi
++mexico|Mexico City
++argentina|Buenos Aires
++peru|Lima
++chile|Santiago
++kenya|Nairobi
++nigeria|Abuja
++ghana|Accra
++morocco|Rabat
++gujarat|Gandhinagar
++goa|Panaji
++west bengal|Kolkata
++rajasthan|Jaipur
++uttar pradesh|Lucknow
++bihar|Patna
++odisha|Bhubaneswar
++punjab|Chandigarh
++assam|Dispur
++india|New Delhi
++tamil nadu|Chennai
++karnataka|Bengaluru
++kerala|Thiruvananthapuram
++telangana|Hyderabad
++maharashtra|Mumbai
++france|Paris
++germany|Berlin
++uk|London
++united kingdom|London
++england|London
++usa|Washington, D.C.
++united states|Washington, D.C.
++canada|Ottawa
++japan|Tokyo
++china|Beijing
++south korea|Seoul
++australia|Canberra
++new zealand|Wellington
++nepal|Kathmandu
++pakistan|Islamabad
++bangladesh|Dhaka
++brazil|Brasília
++italy|Rome
++russia|Moscow
++spain|Madrid
++egypt|Cairo
++uae|Abu Dhabi
++thailand|Bangkok
++singapore|Singapore
++    """.trim().lines().associate { it.substringBefore('|') to it.substringAfter('|') }
++
++    private val facts = """
++ai|artificial intelligence|AI is software that learns patterns or uses rules to do tasks like answering questions or recognizing pictures.
++machine learning|Machine learning teaches computers to spot patterns in examples and use them to make predictions.
++chatgpt|ChatGPT is an AI assistant made by OpenAI. It can answer questions, explain ideas and help with writing.
++gemini|Google Gemini is a family of AI models that can work with things like text and images.
++computer|a computer|A computer follows instructions to process information. Your phone is a small computer too!
++internet|the internet|The internet connects computers around the world so they can exchange information.
++python|python programming|Python is a programming language people use to build apps, automate tasks and work with data.
++gravity|Gravity is the pull between objects that have mass. Earth's gravity brings a ball back down when you throw it.
++photosynthesis|Plants use sunlight to turn water and carbon dioxide into sugar. They release oxygen along the way.
++water|Water is made of molecules with two hydrogen atoms and one oxygen atom. That's why we call it H2O.
++the sun|sun|The Sun is the star at the center of our solar system. It gives Earth light and heat.
++earth|the earth|Earth is our home planet, third from the Sun. Most of its surface is covered by water.
++the moon|moon|The Moon is Earth's natural satellite. It shines because it reflects sunlight.
++a rainbow|rainbow|Sunlight bends, reflects and spreads into colors inside water droplets. That's how a rainbow forms.
++love|Love is a deep feeling of care and connection. One way to show it is to listen when someone needs you.
++friendship|Friendship means trusting each other, sharing happy moments and showing up when things get hard.
++why is the sky blue|why sky is blue|why is sky blue|Air scatters blue light from the Sun more strongly than red light, so the sky looks blue.
++why do we have day and night|Earth spins. The side facing the Sun has day, and the other side has night.
++why does it rain|how does rain form|Water vapor cools into tiny drops in clouds. When those drops grow heavy enough, they fall as rain.
++how many planets are there|how many planets are in our solar system|There are eight planets in our solar system, from Mercury to Neptune.
++largest planet|the largest planet|the biggest planet|Jupiter is the largest planet in our solar system.
++closest planet to the sun|the closest planet to the sun|Mercury is the closest planet to the Sun.
++the red planet|red planet|Mars is called the red planet because its surface contains rusty iron minerals.
++the largest ocean|the biggest ocean|The Pacific is the largest ocean on Earth.
++the fastest land animal|the fastest animal on land|The cheetah is the fastest land animal.
++the largest animal|the biggest animal|The blue whale is the largest animal on Earth.
++how many days are in a week|how many days in a week|A week has seven days.
++how many seconds in a minute|how many seconds are in a minute|There are sixty seconds in a minute.
++how old are you|I don't age like a real pet. Every time you open the app, I'm ready to play!
++where do you live|I live on your screen. Best view in the house!
++are you real|I'm a virtual pet. I can talk and play on your screen.
++are you my friend|will you be my friend|Of course! I'm your little screen buddy. What shall we do together?
++do you love me|I love hanging out with you. You're my favorite part of screen time!
++what are you doing|I'm hanging out on your screen, waiting to see what we do next.
++what do you eat|what is your favorite food|I run on pixels and pretend snacks. Got any digital biscuits?
++what is your favorite color|what is your favourite colour|Gold! It makes me feel like royalty.
++tell me a story|tell me a short story|Once a tiny lion tried to catch the moon in a puddle. He missed, but the splash woke a frog who became his best friend.
++tell me a fun fact|tell me something interesting|An octopus has three hearts. That's a lot of love for eight arms!
++    """.trim().lines().flatMap { row ->
++        val items = row.split('|')
++        items.dropLast(1).map { it to items.last() }
++    }.toMap()
++
++    private val index by lazy { LocalAnswers(facts) }
++    private fun basic(raw:String, normalized:String, lang:String, name:String):String? {
++        math(raw,lang)?.let { return it }
++        val q = normalized.removePrefix("hey "+PetBrain.normalize(name)+" ").removePrefix("please ")
++            .removePrefix("can you tell me ").removeSuffix(" please")
++        val now = ZonedDateTime.now()
++        val locale = if(lang=="tanglish") Locale.ENGLISH else Locale.forLanguageTag(lang)
++        when(q) {
++            "time","what time is it","what is the time","what s the time","current time","time enna","மணி என்ன","இப்போ மணி என்ன","समय क्या है" ->
++                return now.format(DateTimeFormatter.ofPattern("h:mm a",locale))
++            "what is the date","what s the date today","what is today s date","today s date","today date","what day is it","what day is it today","இன்று என்ன தேதி","innaiku enna date","आज की तारीख क्या है" ->
++                return now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",locale))
++            "இந்தியாவின் தலைநகரம் என்ன","இந்தியாவின் தலைநகர் என்ன","இந்திய தலைநகரம் எது" -> return "இந்தியாவின் தலைநகர் புது டெல்லி."
++            "இந்தியாவின் தலைநகரம் எது","இந்தியாவின் தலைநகர் எது" -> return "இந்தியாவின் தலைநகர் புது டெல்லி."
++            "தமிழ்நாட்டின் தலைநகரம் எது","தமிழ்நாட்டின் தலைநகர் என்ன" -> return "தமிழ்நாட்டின் தலைநகர் சென்னை."
++            "india oda capital enna","india capital enna" -> return "India oda capital New Delhi."
++            "tamil nadu capital enna" -> return "Tamil Nadu oda capital Chennai."
++            "भारत की राजधानी क्या है" -> return "भारत की राजधानी नई दिल्ली है।"
++            "வானம் ஏன் நீலமாக இருக்கிறது","வானம் ஏன் நீலமாக உள்ளது" -> return "காற்றில் உள்ள மூலக்கூறுகள் நீல ஒளியை அதிகமாகச் சிதறடிப்பதால் வானம் நீலமாகத் தெரிகிறது."
++            "ai na enna","ai enna" -> return "AI na artificial intelligence. Computer ku examples moolama sila vishayangalai kathukodukkalaam."
++            "செயற்கை நுண்ணறிவு என்றால் என்ன","ஏஐ என்றால் என்ன" -> return "படங்களை அடையாளம் காண்பது, கேள்விகளுக்குப் பதில் சொல்வது போன்ற வேலைகளைக் கணினி செய்ய உதவும் தொழில்நுட்பம்."
++            "நீ என் நண்பனா" -> return "ஆமாம்! நான் உங்க திரை நண்பன்."
++            "oru story sollu","oru kadhai sollu" -> return "Oru kutti singam nilava pidikka kulathula kudhichadhu. Nila kidaikkala, aana oru thavalai friend kidaichadhu!"
++        }
++        val topic = q.replace(Regex("""^(?:what is|whats|what s|which is|explain|tell me about|define|can you explain) """),"")
++        val place = topic.replace(Regex("""^(?:the )?capital (?:city )?of (?:the )?"""),"")
++        if (place != topic) capitals[place]?.let { return it }
++        if (place != topic) return null
++        return facts[q] ?: facts[topic] ?: index.retrieve(q) ?: (if (q != topic) index.retrieve(topic) else null)
++    }
++}
+diff --git a/app/src/main/java/com/petsonscreen/app/ai/TypeBox.kt b/app/src/main/java/com/petsonscreen/app/ai/TypeBox.kt
+new file mode 100644
+--- /dev/null
++++ b/app/src/main/java/com/petsonscreen/app/ai/TypeBox.kt
+@@ -0,0 +1,75 @@
++package com.petsonscreen.app.ai
++
++import android.content.Context
++import android.graphics.Color
++import android.text.InputFilter
++import android.view.Gravity
++import android.view.View
++import android.view.WindowManager
++import android.view.inputmethod.EditorInfo
++import android.view.inputmethod.InputMethodManager
++import android.widget.EditText
++import android.widget.LinearLayout
++import android.widget.TextView
++
++/** Focus only after the user chooses typing. Keep touch outside the panel available. */
++internal class TypeBox(private val panel:LinearLayout, private val wm:WindowManager,
++                       private val params:WindowManager.LayoutParams,
++                       private val onTyping:()->Unit, private val submit:(String)->Unit) {
++    private val context = panel.context
++    private val keyboard = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
++    private val field = EditText(context).apply {
++        hint = "Ask your pet"
++        setTextColor(Color.WHITE)
++        setHintTextColor(Color.LTGRAY)
++        setSingleLine(true)
++        filters = arrayOf(InputFilter.LengthFilter(500))
++        imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_EXTRACT_UI
++        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
++        visibility = View.GONE
++    }
++    private val button = TextView(context).apply {
++        text = "Type instead"
++        gravity = Gravity.CENTER
++        setTextColor(Color.WHITE)
++        minHeight = (48 * resources.displayMetrics.density).toInt()
++        isFocusable = true
++    }
++    init {
++        panel.addView(field)
++        panel.addView(button)
++        button.setOnClickListener { if(field.visibility==View.VISIBLE) send() else open() }
++        field.setOnEditorActionListener { _,id,_ ->
++            if (id==EditorInfo.IME_ACTION_SEND) { send(); true } else false
++        }
++    }
++    fun open() {
++        if (!panel.isAttachedToWindow) return
++        onTyping()
++        params.flags = (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()) or
++            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
++        params.y = minOf(params.y, (48 * context.resources.displayMetrics.density).toInt())
++        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
++        field.visibility = View.VISIBLE
++        button.text = "Send"
++        runCatching { wm.updateViewLayout(panel,params) }
++        field.requestFocus()
++        field.post { if (field.isAttachedToWindow) keyboard?.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT) }
++    }
++    private fun send() {
++        val value = field.text.toString().trim()
++        if(value.isEmpty() || field.visibility!=View.VISIBLE) return
++        hide()
++        submit(value)
++    }
++    fun hide() {
++        if(field.visibility==View.VISIBLE) {
++            keyboard?.hideSoftInputFromWindow(field.windowToken,0)
++            field.clearFocus()
++            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
++            runCatching { wm.updateViewLayout(panel,params) }
++        }
++        field.visibility=View.GONE
++        button.visibility=View.GONE
++    }
++}
+diff --git a/app/src/main/java/com/petsonscreen/app/service/PetOverlayService.kt b/app/src/main/java/com/petsonscreen/app/service/PetOverlayService.kt
+--- a/app/src/main/java/com/petsonscreen/app/service/PetOverlayService.kt
++++ b/app/src/main/java/com/petsonscreen/app/service/PetOverlayService.kt
+@@ -92,6 +92,7 @@
+     private var ttsReady = false
+     private var speechRecognizer: SpeechRecognizer? = null
+     @Volatile
++    private val petChat = com.petsonscreen.app.ai.PetChat()
+     private var petBrain: PetBrain? = null
+ 
+     private var emoteCanvasView: EmoteOverlayCanvasView? = null
+@@ -806,17 +807,6 @@
+             this,
+             Manifest.permission.RECORD_AUDIO
+         ) == PackageManager.PERMISSION_GRANTED
+-        if (!hasMic) {
+-            speakReply("Please allow microphone access in Settings to talk with me.")
+-            val launchIntent = Intent(this, MainActivity::class.java).apply {
+-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+-                putExtra(MainActivity.EXTRA_TARGET_TAB, MainActivity.TAB_SETTINGS)
+-                putExtra(MainActivity.EXTRA_START_SPEAK, true)
+-            }
+-            startActivity(launchIntent)
+-            return
+-        }
+-
+         val density = resources.displayMetrics.density
+         val safe = computeSafeDisplayBounds()
+         val theme = ActionRingTheme.forPet(entry.mascot.petId, currentPrefs.ringThemeOverride)
+@@ -859,7 +849,7 @@
+             gravity = Gravity.CENTER_VERTICAL
+         }
+         topRow.addView(TextView(this).apply {
+-            text = "Speak to Companion"
++            text = "Chat with Companion"
+             setTextColor(Color.WHITE)
+             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+@@ -886,111 +876,150 @@
+             quickMenuView = pill
+         }
+ 
+-        runCatching { speechRecognizer?.destroy() }
+-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+-            statusTv.text = "Speech recognition unavailable on this device."
+-            speakReply("Speech recognition is not available on this device.", localeTag, entry.mascot.petId)
++        if (!hasMic) {
++            pill.addView(TextView(this).apply {
++                text = "Enable voice in Settings"
++                gravity = Gravity.CENTER
++                minHeight = (48 * density).roundToInt()
++                setTextColor(Color.WHITE)
++                setOnClickListener {
++                    dismissQuickMenu()
++                    startActivity(Intent(this@PetOverlayService, MainActivity::class.java).apply {
++                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
++                        putExtra(MainActivity.EXTRA_TARGET_TAB, MainActivity.TAB_SETTINGS)
++                        putExtra(MainActivity.EXTRA_START_SPEAK, true)
++                    })
++                }
++            })
++        }
++        var typing = false
++        var submitted = false
++        lateinit var box: com.petsonscreen.app.ai.TypeBox
++        fun submitQuestion(transcripts: List<String>) {
++            if (submitted || quickMenuView !== pill) return
++            val spoken = transcripts.firstOrNull().orEmpty()
++            if (spoken.isBlank()) {
++                box.open()
++                return
++            }
++            submitted = true
++            box.hide()
++            statusTv.text = "…"
++            serviceScope.launch(Dispatchers.Default) {
++                val brain = petBrain ?: runCatching { PetBrain(applicationContext) }.getOrNull().also {
++                    petBrain = it
++                }
++                val petName = currentPrefs.findPet(entry.mascot.petId)?.name ?: "Sheru Bhai"
++                val turn = if (brain == null) null else petChat.respond(
++                    brain = brain,
++                    petId = entry.mascot.petId,
++                    transcripts = transcripts,
++                    petName = petName,
++                    userName = currentPrefs.userName.ifBlank { null },
++                    language = lang
++                )
++                mainHandler.post {
++                    if (quickMenuView !== pill) return@post
++                    if (turn == null) {
++                        statusTv.text = "Companion AI unavailable."
++                        return@post
++                    }
++                    val requestedAction = turn.action
++                    if (requestedAction != null && turn.requiresConfirmation) {
++                        statusTv.text = turn.reply
++                        speakReply(turn.reply, localeTag, entry.mascot.petId)
++                        confirmRow.removeAllViews()
++                        val cancelBtn = TextView(this@PetOverlayService).apply {
++                            text = "Cancel"
++                            gravity = Gravity.CENTER
++                            minHeight = (48 * density).roundToInt()
++                            setTextColor(Color.WHITE)
++                            setPadding((14 * density).roundToInt(), 0, (14 * density).roundToInt(), 0)
++                            background = GradientDrawable().apply {
++                                setColor(Color.parseColor("#2A2E3A"))
++                                cornerRadius = 12f * density
++                            }
++                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
++                                marginEnd = (6 * density).roundToInt()
++                            }
++                            setOnClickListener { dismissQuickMenu() }
++                        }
++                        val confirmBtn = TextView(this@PetOverlayService).apply {
++                            text = "Confirm"
++                            gravity = Gravity.CENTER
++                            minHeight = (48 * density).roundToInt()
++                            setTextColor(Color.WHITE)
++                            setPadding((14 * density).roundToInt(), 0, (14 * density).roundToInt(), 0)
++                            background = GradientDrawable().apply {
++                                setColor(Color.parseColor("#B68D40"))
++                                cornerRadius = 12f * density
++                            }
++                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
++                                marginStart = (6 * density).roundToInt()
++                            }
++                            setOnClickListener {
++                                val outcome = executeOverlayBrainAction(entry, turn.intent, requestedAction)
++                                statusTv.text = outcome
++                                speakReply(outcome, localeTag, entry.mascot.petId)
++                                repository.appendConversation(spoken, outcome)
++                                confirmRow.visibility = View.GONE
++                                mainHandler.postDelayed({ if (quickMenuView === pill) dismissQuickMenu() }, 1600L)
++                            }
++                        }
++                        confirmRow.addView(cancelBtn)
++                        confirmRow.addView(confirmBtn)
++                        confirmRow.visibility = View.VISIBLE
++                    } else {
++                        val reply = if (requestedAction != null) {
++                            executeOverlayBrainAction(entry, turn.intent, requestedAction)
++                            turn.reply
++                        } else {
++                            turn.reply
++                        }
++                        statusTv.text = reply
++                        speakReply(reply, localeTag, entry.mascot.petId)
++                        repository.appendConversation(spoken, reply)
++                        val readingTime = (reply.length * 65L).coerceIn(2800L, 24000L)
++                        mainHandler.postDelayed({ if (quickMenuView === pill) dismissQuickMenu() }, readingTime)
++                    }
++                }
++            }
++        }
++        box = com.petsonscreen.app.ai.TypeBox(pill,windowManager,params,onTyping = {
++            typing = true
++            statusTv.text = "Type your question or command"
++            val old = speechRecognizer
++            speechRecognizer = null
++            runCatching { old?.cancel() }
++            runCatching { old?.destroy() }
++        },submit = { submitQuestion(listOf(it)) })
++        if (!hasMic || !SpeechRecognizer.isRecognitionAvailable(this)) {
++            box.open()
+             return
+         }
+-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
++        val recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(this) }.getOrNull()
++        if (recognizer == null) {
++            box.open()
++            return
++        }
+         speechRecognizer = recognizer
++        fun listening() = quickMenuView === pill && !typing && !submitted
+         recognizer.setRecognitionListener(object : RecognitionListener {
+             override fun onReadyForSpeech(params: Bundle?) {
+-                statusTv.text = "Listening ($localeTag)..."
++                if (listening()) statusTv.text = "Listening ($localeTag)..."
+             }
+             override fun onBeginningOfSpeech() {}
+             override fun onRmsChanged(rmsdB: Float) {}
+             override fun onBufferReceived(buffer: ByteArray?) {}
+             override fun onEndOfSpeech() {
+-                statusTv.text = "Thinking..."
++                if (listening()) statusTv.text = "Thinking..."
+             }
+             override fun onError(error: Int) {
+-                statusTv.text = "Didn't catch that. Tap pet -> Speak to try again."
+-                mainHandler.postDelayed({ dismissQuickMenu() }, 2000L)
++                if (listening()) box.open()
+             }
+             override fun onResults(results: Bundle?) {
+-                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+-                    ?.firstOrNull()
+-                    ?.trim()
+-                    .orEmpty()
+-                if (spoken.isEmpty()) {
+-                    dismissQuickMenu()
+-                    return
+-                }
+-                serviceScope.launch(Dispatchers.Default) {
+-                    val brain = petBrain ?: runCatching { PetBrain(applicationContext) }.getOrNull().also {
+-                        petBrain = it
+-                    }
+-                    val petName = currentPrefs.findPet(entry.mascot.petId)?.name ?: "Sheru Bhai"
+-                    val turn = brain?.respond(
+-                        text = spoken,
+-                        petName = petName,
+-                        userName = currentPrefs.userName.ifBlank { null },
+-                        language = lang
+-                    )
+-                    mainHandler.post {
+-                        if (turn == null) {
+-                            statusTv.text = "Companion AI unavailable."
+-                            return@post
+-                        }
+-                        if (turn.action != null && turn.requiresConfirmation) {
+-                            statusTv.text = turn.reply
+-                            speakReply(turn.reply, localeTag, entry.mascot.petId)
+-                            confirmRow.removeAllViews()
+-                            val cancelBtn = TextView(this@PetOverlayService).apply {
+-                                text = "Cancel"
+-                                gravity = Gravity.CENTER
+-                                minHeight = (48 * density).roundToInt()
+-                                setTextColor(Color.WHITE)
+-                                setPadding((14 * density).roundToInt(), 0, (14 * density).roundToInt(), 0)
+-                                background = GradientDrawable().apply {
+-                                    setColor(Color.parseColor("#2A2E3A"))
+-                                    cornerRadius = 12f * density
+-                                }
+-                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+-                                    marginEnd = (6 * density).roundToInt()
+-                                }
+-                                setOnClickListener { dismissQuickMenu() }
+-                            }
+-                            val confirmBtn = TextView(this@PetOverlayService).apply {
+-                                text = "Confirm"
+-                                gravity = Gravity.CENTER
+-                                minHeight = (48 * density).roundToInt()
+-                                setTextColor(Color.WHITE)
+-                                setPadding((14 * density).roundToInt(), 0, (14 * density).roundToInt(), 0)
+-                                background = GradientDrawable().apply {
+-                                    setColor(Color.parseColor("#B68D40"))
+-                                    cornerRadius = 12f * density
+-                                }
+-                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+-                                    marginStart = (6 * density).roundToInt()
+-                                }
+-                                setOnClickListener {
+-                                    val outcome = executeOverlayBrainAction(entry, turn.intent, turn.action)
+-                                    statusTv.text = outcome
+-                                    speakReply(outcome, localeTag, entry.mascot.petId)
+-                                    repository.appendConversation(spoken, outcome)
+-                                    confirmRow.visibility = View.GONE
+-                                    mainHandler.postDelayed({ dismissQuickMenu() }, 1600L)
+-                                }
+-                            }
+-                            confirmRow.addView(cancelBtn)
+-                            confirmRow.addView(confirmBtn)
+-                            confirmRow.visibility = View.VISIBLE
+-                        } else {
+-                            val reply = if (turn.action != null) {
+-                                executeOverlayBrainAction(entry, turn.intent, turn.action)
+-                                turn.reply
+-                            } else {
+-                                turn.reply
+-                            }
+-                            statusTv.text = reply
+-                            speakReply(reply, localeTag, entry.mascot.petId)
+-                            repository.appendConversation(spoken, reply)
+-                            mainHandler.postDelayed({ dismissQuickMenu() }, 2400L)
+-                        }
+-                    }
+-                }
++                if (listening()) submitQuestion(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
++                    .orEmpty().take(5).map { it.trim() })
+             }
+             override fun onPartialResults(partialResults: Bundle?) {}
+             override fun onEvent(eventType: Int, params: Bundle?) {}
+@@ -998,10 +1027,10 @@
+         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+             putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
++            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+         }
+         runCatching { recognizer.startListening(intent) }.onFailure {
+-            statusTv.text = "Could not start microphone."
++            if (listening()) box.open()
+         }
+     }
+ 
+@@ -1014,6 +1043,12 @@
+         val spritePx = entry.params.width.toFloat()
+         return when (intent) {
+             "STOP" -> {
++                emoteController.cancel(notifyEnded = true)
++                entry.mascot.enterHold()
++                entry.view.invalidate()
++                "Stopped. Say resume to move again."
++            }
++            "DISABLE_OVERLAY" -> {
+                 mainHandler.postDelayed({
+                     repository.setEnabled(false)
+                     clearOverlayViews()

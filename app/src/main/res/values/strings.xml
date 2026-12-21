@@ -1,3 +1,35 @@
 <resources>
     <string name="app_name">Pets On Screen</string>
+    <string name="assistant_live_clock_label">LIVE CLOCK</string>
+    <string name="assistant_clock_format_12h">12H</string>
+    <string name="assistant_clock_format_24h">24H</string>
+    <string name="assistant_set_alarm_button">Set Alarm</string>
+    <string name="assistant_calendar_button">Calendar</string>
+    <string name="assistant_pick_time_action">Pick Time</string>
+    <string name="assistant_analog_clock_desc">Live analog clock showing %1$02d:%2$02d</string>
+    <string name="assistant_calendar_subtitle">Select a date to view or schedule alarms</string>
+    <string name="assistant_calendar_today">Today</string>
+    <string name="assistant_calendar_prev_month">Previous month</string>
+    <string name="assistant_calendar_next_month">Next month</string>
+    <string name="assistant_calendar_no_alarms">No alarms scheduled for this day</string>
+    <string name="assistant_calendar_alarm_count">%1$d alarm(s) scheduled</string>
+    <string name="assistant_alarm_dialog_title">Set Real-Time Alarm</string>
+    <string name="assistant_alarm_countdown_preview">Rings %1$s</string>
+    <string name="assistant_alarm_past_time_warning">Selected date and time is in the past</string>
+    <string name="assistant_toggle_clock_mode">Switch between clock dial and keyboard input</string>
+    <string name="assistant_alarm_date_label">Date</string>
+    <string name="assistant_change_action">Change</string>
+    <string name="assistant_alarm_title_label">Alarm Label</string>
+    <string name="assistant_alarm_title_placeholder">e.g., Morning walk, Take medicine</string>
+    <string name="assistant_alarm_repeat_daily">Repeat daily</string>
+    <string name="assistant_alarm_sound_label">Alarm Sound</string>
+    <string name="assistant_cancel_action">Cancel</string>
+    <string name="assistant_save_alarm_action">Save Alarm</string>
+    <string name="assistant_ok_action">OK</string>
+    <string name="assistant_select_time_title">Select Time</string>
+    <string name="assistant_alarm_default_title">Pet Alarm</string>
+    <string name="assistant_alarm_notification_body">Scheduled for %1$s</string>
+    <string name="assistant_alarm_notification_body_now">It is time for your reminder.</string>
+    <string name="assistant_alarm_channel_name">Assistant Alarms</string>
+    <string name="assistant_alarm_channel_description">Alarms and scheduled reminders from Pet Life Assistant</string>
 </resources>

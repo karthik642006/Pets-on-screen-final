@@ -112,6 +112,7 @@ fun CharacterActionRing(
     stageHeightPx: Float,
     ringRadiusDp: Dp = 104.dp,
     ringThemeOverride: String? = null,
+    isHeld: Boolean = false,
     onAction: (RingAction) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -202,6 +203,8 @@ fun CharacterActionRing(
 
             // 5 radial circular medallions (all >= 62.dp for comfortable tapping)
             RingAction.entries.forEach { action ->
+                val isReleaseToggle = action == RingAction.HOLD && isHeld
+                val displayLabel = if (isReleaseToggle) "RELEASE" else action.label
                 val rad = action.angleDeg * (PI.toFloat() / 180f)
                 val mx = canvasSizePx * 0.5f + cos(rad) * ringRadiusPx - medallionRadiusPx
                 val my = canvasSizePx * 0.5f + sin(rad) * ringRadiusPx - medallionRadiusPx
@@ -210,8 +213,11 @@ fun CharacterActionRing(
                         .offset { IntOffset(mx.roundToInt(), my.roundToInt()) }
                         .size(medallionSizeDp)
                         .clip(CircleShape)
-                        .semantics { contentDescription = action.label }
-                        .testTag("action_ring_${action.name.lowercase()}")
+                        .semantics { contentDescription = displayLabel }
+                        .testTag(
+                            if (isReleaseToggle) "action_ring_release"
+                            else "action_ring_${action.name.lowercase()}"
+                        )
                         .clickable(role = Role.Button) { onAction(action) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -223,7 +229,8 @@ fun CharacterActionRing(
                                 cx = c,
                                 cy = c,
                                 radius = c * 0.94f,
-                                theme = theme
+                                theme = theme,
+                                pressed = isReleaseToggle
                             )
                             ActionRingCanvasPainter.drawActionGlyph(
                                 canvas = canvas.nativeCanvas,
@@ -231,16 +238,17 @@ fun CharacterActionRing(
                                 cy = c - size.height * 0.14f,
                                 size = size.width * 0.44f,
                                 action = action,
-                                color = theme.textColor
+                                color = theme.textColor,
+                                isHeld = isHeld
                             )
                         }
                     }
                     Text(
-                        text = action.label,
+                        text = displayLabel,
                         color = Color(theme.textColor),
                         fontFamily = EditorialSerifFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = if (action == RingAction.SETTINGS) 8.sp else 9.sp,
+                        fontSize = if (action == RingAction.SETTINGS || isReleaseToggle) 8.sp else 9.sp,
                         letterSpacing = 0.4.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
@@ -414,7 +422,7 @@ fun SpeakOverlayCard(
 
     val speechRecognizer = remember(context) {
         if (SpeechRecognizer.isRecognitionAvailable(context)) {
-            SpeechRecognizer.createSpeechRecognizer(context)
+            runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
         } else {
             null
         }
@@ -482,6 +490,10 @@ fun SpeakOverlayCard(
     }
 
     LaunchedEffect(Unit) {
+        if (speechRecognizer == null) {
+            statusText = "Speech unavailable. Type a message below."
+            return@LaunchedEffect
+        }
         val hasMic = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.RECORD_AUDIO
@@ -489,7 +501,7 @@ fun SpeakOverlayCard(
         if (hasMic) {
             startListening()
         } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            statusText = "Type below or tap mic for voice chat."
         }
     }
 

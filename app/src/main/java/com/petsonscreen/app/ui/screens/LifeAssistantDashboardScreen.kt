@@ -941,8 +941,7 @@ private fun AddMedicineDialog(
         confirmButton = {
             PetButton(
                 onClick = { if (name.isNotBlank()) onSave(MedicineItem(name = name, dosage = dosage.ifBlank { "1 dose" }, time = time, instructions = instructions)) },
-                enabled = name.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk)
+                enabled = name.isNotBlank()
             ) { Text("Save") }
         },
         dismissButton = { PetTextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -979,8 +978,7 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (TaskItem) -> Unit) {
         confirmButton = {
             PetButton(
                 onClick = { if (title.isNotBlank()) onSave(TaskItem(title = title, description = desc)) },
-                enabled = title.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk)
+                enabled = title.isNotBlank()
             ) { Text("Save") }
         },
         dismissButton = { PetTextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -1016,8 +1014,7 @@ private fun AddMessageBoardDialog(onDismiss: () -> Unit, onSave: (MessageBoardIt
         confirmButton = {
             PetButton(
                 onClick = { if (title.isNotBlank() && content.isNotBlank()) onSave(MessageBoardItem(title = title, content = content, theme = theme)) },
-                enabled = title.isNotBlank() && content.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk)
+                enabled = title.isNotBlank() && content.isNotBlank()
             ) { Text("Save & Publish") }
         },
         dismissButton = { PetTextButton(onClick = onDismiss) { Text("Cancel") } }

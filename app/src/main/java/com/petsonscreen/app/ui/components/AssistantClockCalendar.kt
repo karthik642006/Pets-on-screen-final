@@ -1114,7 +1114,9 @@ fun RealTimeAlarmPickerDialog(
                         enabled = previewTrigger != null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = PetColors.ObsidianInk,
-                            contentColor = Color.White
+                            contentColor = Color.White,
+                            disabledContainerColor = PetColors.DisabledSurface,
+                            disabledContentColor = PetColors.SecondaryMuted
                         ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.testTag("alarm_save_button")

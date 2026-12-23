@@ -140,7 +140,9 @@ object PetSpriteCache {
         rawBitmapCache.get(key)?.let { return it }
         val decoded = loadFromDiskOrFallback(context.applicationContext, petId, frameIndex)
         // Do not recycle evicted bitmaps: a visible frame may still hold a reference.
-        return rawBitmapCache.put(key, decoded) ?: decoded
+        return synchronized(rawBitmapCache) {
+            rawBitmapCache.get(key) ?: decoded.also { rawBitmapCache.put(key, it) }
+        }
     }
 
     private fun decodeOptions(): BitmapFactory.Options = BitmapFactory.Options().apply {

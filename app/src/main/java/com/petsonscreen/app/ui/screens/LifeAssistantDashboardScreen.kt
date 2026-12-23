@@ -31,7 +31,7 @@ import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.petsonscreen.app.ui.theme.PetButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -40,11 +40,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.petsonscreen.app.ui.theme.PetOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.petsonscreen.app.ui.theme.PetTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -348,7 +348,7 @@ private fun OverviewTabContent(
                                 .background(PetColors.ChampagneTint),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.TaskAlt, null, tint = PetColors.ChampagneGold, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.TaskAlt, null, tint = PetColors.GoldInk, modifier = Modifier.size(20.dp))
                         }
                         Text("Daily Task Progress", style = MaterialTheme.typography.titleLarge)
                     }
@@ -372,7 +372,7 @@ private fun OverviewTabContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = { onNavigateTab("Tasks") }) {
+                    PetTextButton(onClick = { onNavigateTab("Tasks") }) {
                         Text("View all tasks →", color = PetColors.ObsidianInk, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -422,8 +422,8 @@ private fun OverviewTabContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Active Message Boards (${boards.size})", style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = { onNavigateTab("Message Boards") }) {
-                        Text("Studio", color = PetColors.ChampagneGold, fontWeight = FontWeight.SemiBold)
+                    PetTextButton(onClick = { onNavigateTab("Message Boards") }) {
+                        Text("Studio", color = PetColors.GoldInk, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -449,15 +449,15 @@ private fun QuickActionButton(
         shape = RoundedCornerShape(16.dp),
         color = PetColors.CardSurface,
         modifier = modifier
-            .border(1.dp, PetColors.HairlineBorder, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .border(1.5.dp, PetColors.ControlBorder, RoundedCornerShape(16.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(icon, null, tint = PetColors.ChampagneGold, modifier = Modifier.size(22.dp))
+            Icon(icon, null, tint = PetColors.GoldInk, modifier = Modifier.size(22.dp))
             Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -526,8 +526,8 @@ private fun MedicinesTabContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Medication Schedules", style = MaterialTheme.typography.titleLarge)
-            Button(
+            Text("Medication Schedules", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            PetButton(
                 onClick = onAddClick,
                 colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk),
                 shape = RoundedCornerShape(14.dp)
@@ -563,7 +563,7 @@ private fun MedicinesTabContent(
                                 Text("${med.dosage} • ${med.time} (${med.frequency})", style = MaterialTheme.typography.bodySmall, color = PetColors.SecondaryMuted)
                             }
                             IconButton(onClick = { onDelete(med.id) }) {
-                                Icon(Icons.Filled.Delete, null, tint = PetColors.SecondaryMuted)
+                                Icon(Icons.Filled.Delete, "Delete medicine", tint = PetColors.DestructiveRed)
                             }
                         }
 
@@ -571,31 +571,27 @@ private fun MedicinesTabContent(
                             Text("Instructions: ${med.instructions}", style = MaterialTheme.typography.bodySmall, color = PetColors.ObsidianInk)
                         }
 
+                        PetButton(
+                            onClick = { onUpdateStatus(med.id, "Taken") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF166534), contentColor = Color.White
+                            )
+                        ) {
+                            Text("Mark as taken")
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = { onUpdateStatus(med.id, "Taken") },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text("Taken", fontSize = 12.sp)
-                            }
-                            OutlinedButton(
+                            PetOutlinedButton(
                                 onClick = { onUpdateStatus(med.id, "Snoozed") },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text("Snooze", fontSize = 12.sp)
-                            }
-                            OutlinedButton(
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Snooze") }
+                            PetOutlinedButton(
                                 onClick = { onUpdateStatus(med.id, "Skipped") },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text("Skip", fontSize = 12.sp)
-                            }
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Skip") }
                         }
                     }
                 }
@@ -617,8 +613,8 @@ private fun TasksTabContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Task Manager", style = MaterialTheme.typography.titleLarge)
-            Button(
+            Text("Task Manager", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            PetButton(
                 onClick = onAddClick,
                 colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk),
                 shape = RoundedCornerShape(14.dp)
@@ -669,7 +665,7 @@ private fun TasksTabContent(
                             }
                         }
                         IconButton(onClick = { onDelete(task.id) }) {
-                            Icon(Icons.Filled.Delete, null, tint = PetColors.SecondaryMuted)
+                            Icon(Icons.Filled.Delete, "Delete task", tint = PetColors.DestructiveRed)
                         }
                     }
                 }
@@ -691,8 +687,8 @@ private fun MessageBoardsTabContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Message Board Studio", style = MaterialTheme.typography.titleLarge)
-            Button(
+            Text("Message Board Studio", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            PetButton(
                 onClick = onAddClick,
                 colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk),
                 shape = RoundedCornerShape(14.dp)
@@ -712,11 +708,11 @@ private fun MessageBoardsTabContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!board.isActiveBoard) {
-                        TextButton(onClick = { onSetActive(board.id) }) {
-                            Text("Set Active", color = PetColors.ChampagneGold, fontWeight = FontWeight.Bold)
+                        PetTextButton(onClick = { onSetActive(board.id) }) {
+                            Text("Set Active", color = PetColors.GoldInk, fontWeight = FontWeight.Bold)
                         }
                     }
-                    TextButton(onClick = { onDelete(board.id) }) {
+                    PetTextButton(onClick = { onDelete(board.id) }) {
                         Text("Delete", color = PetColors.DestructiveRed)
                     }
                 }
@@ -746,8 +742,8 @@ private fun AlarmsTabContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Alarms & Reminders", style = MaterialTheme.typography.titleLarge)
-            Button(
+            Text("Alarms & Reminders", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            PetButton(
                 onClick = onAddClick,
                 colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk),
                 shape = RoundedCornerShape(14.dp),
@@ -775,7 +771,7 @@ private fun AlarmsTabContent(
                     Icon(
                         imageVector = Icons.Filled.Alarm,
                         contentDescription = null,
-                        tint = PetColors.ChampagneGold,
+                        tint = PetColors.GoldInk,
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
@@ -934,7 +930,7 @@ private fun AddMedicineDialog(
                             Icon(
                                 imageVector = Icons.Filled.AccessTime,
                                 contentDescription = "Pick time on clock",
-                                tint = PetColors.ChampagneGold
+                                tint = PetColors.GoldInk
                             )
                         }
                     }
@@ -943,12 +939,12 @@ private fun AddMedicineDialog(
             }
         },
         confirmButton = {
-            Button(
+            PetButton(
                 onClick = { if (name.isNotBlank()) onSave(MedicineItem(name = name, dosage = dosage.ifBlank { "1 dose" }, time = time, instructions = instructions)) },
-                colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk)
+                enabled = name.isNotBlank()
             ) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { PetTextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 
     if (showClockPicker) {
@@ -980,12 +976,12 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (TaskItem) -> Unit) {
             }
         },
         confirmButton = {
-            Button(
+            PetButton(
                 onClick = { if (title.isNotBlank()) onSave(TaskItem(title = title, description = desc)) },
-                colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk)
+                enabled = title.isNotBlank()
             ) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { PetTextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 
@@ -1004,7 +1000,7 @@ private fun AddMessageBoardDialog(onDismiss: () -> Unit, onSave: (MessageBoardIt
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Board Title") }, singleLine = true)
                 OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("Message Content") })
                 Text("Theme: $theme", fontSize = 12.sp, color = PetColors.SecondaryMuted)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("RoyalGold", "Fire", "Ice", "Floral", "Wooden", "Neon").forEach { th ->
                         FilterChip(
                             selected = theme == th,
@@ -1016,12 +1012,12 @@ private fun AddMessageBoardDialog(onDismiss: () -> Unit, onSave: (MessageBoardIt
             }
         },
         confirmButton = {
-            Button(
+            PetButton(
                 onClick = { if (title.isNotBlank() && content.isNotBlank()) onSave(MessageBoardItem(title = title, content = content, theme = theme)) },
-                colors = ButtonDefaults.buttonColors(containerColor = PetColors.ObsidianInk)
+                enabled = title.isNotBlank() && content.isNotBlank()
             ) { Text("Save & Publish") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { PetTextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 

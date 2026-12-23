@@ -90,9 +90,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.compose.material3.Button
+import com.petsonscreen.app.ui.theme.PetButton
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
+import com.petsonscreen.app.ui.theme.PetOutlinedButton
 import androidx.compose.foundation.BorderStroke
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.EditorialSerifFamily
@@ -248,8 +248,8 @@ fun CharacterActionRing(
                         color = Color(theme.textColor),
                         fontFamily = EditorialSerifFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = if (action == RingAction.SETTINGS || isReleaseToggle) 8.sp else 9.sp,
-                        letterSpacing = 0.4.sp,
+                        fontSize = if (action == RingAction.SETTINGS || isReleaseToggle) 9.sp else 10.sp,
+                        letterSpacing = 0.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
                         textAlign = TextAlign.Center,
@@ -617,10 +617,10 @@ fun SpeakOverlayCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        PetOutlinedButton(
                             onClick = onCancelAction,
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                             modifier = Modifier
                                 .weight(1f)
@@ -629,12 +629,12 @@ fun SpeakOverlayCard(
                         ) {
                             Text("Cancel", fontFamily = CleanSansFamily, fontSize = 13.sp)
                         }
-                        Button(
+                        PetButton(
                             onClick = onConfirmAction,
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = PetColors.ChampagneGold,
-                                contentColor = Color.White
+                                containerColor = PetColors.GoldAction,
+                                contentColor = PetColors.ObsidianInk
                             ),
                             modifier = Modifier
                                 .weight(1f)

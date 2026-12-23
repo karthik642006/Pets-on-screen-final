@@ -33,7 +33,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.petsonscreen.app.ui.theme.PetButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,7 +45,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.petsonscreen.app.ui.theme.PetTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -498,7 +498,7 @@ private fun PetsOnScreenApp(
                 )
             },
             confirmButton = {
-                Button(
+                PetButton(
                     onClick = {
                         viewModel.dismissOverlayPermissionDialog()
                         onOpenOverlaySettings()
@@ -512,7 +512,7 @@ private fun PetsOnScreenApp(
                 }
             },
             dismissButton = {
-                TextButton(onClick = viewModel::dismissOverlayPermissionDialog) {
+                PetTextButton(onClick = viewModel::dismissOverlayPermissionDialog) {
                     Text("Stay In-App", color = PetColors.SecondaryMuted)
                 }
             }
@@ -575,7 +575,7 @@ private fun EditorialBottomBar(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = PetColors.ChampagneGold,
+                        selectedIconColor = PetColors.GoldInk,
                         selectedTextColor = PetColors.ObsidianInk,
                         indicatorColor = PetColors.ChampagneTint,
                         unselectedIconColor = PetColors.SecondaryMuted,
@@ -623,7 +623,7 @@ private fun EditorialNavigationRail(
                         )
                     },
                     colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = PetColors.ChampagneGold,
+                        selectedIconColor = PetColors.GoldInk,
                         selectedTextColor = PetColors.ObsidianInk,
                         indicatorColor = PetColors.ChampagneTint,
                         unselectedIconColor = PetColors.SecondaryMuted,

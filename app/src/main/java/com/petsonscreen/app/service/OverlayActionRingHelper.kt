@@ -68,7 +68,6 @@ class ActionRingOverlayView(
             phaseRad = phaseRad
         )
 
-        val density = resources.displayMetrics.density
         RingAction.entries.forEach { action ->
             val isReleaseToggle = action == RingAction.HOLD && isHeld
             val displayLabel = if (isReleaseToggle) "RELEASE" else action.label
@@ -90,11 +89,21 @@ class ActionRingOverlayView(
                 color = theme.textColor,
                 isHeld = isHeld
             )
-            labelPaint.textSize = (if (action == RingAction.SETTINGS || isReleaseToggle) 7.5f else 8.8f) * density
+            labelPaint.textSize = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP,
+                if (action == RingAction.SETTINGS || isReleaseToggle) 9f else 10f,
+                resources.displayMetrics
+            )
+            val maxLabelWidth = medallionRadiusPx * 1.65f
+            val measuredWidth = labelPaint.measureText(displayLabel)
+            if (measuredWidth > maxLabelWidth) {
+                labelPaint.textSize *= maxLabelWidth / measuredWidth
+            }
             canvas.drawText(displayLabel, mx, my + medallionRadiusPx * 0.54f, labelPaint)
         }
 
-        postInvalidateOnAnimation()
+        // Glow does not need to redraw at the full display refresh rate.
+        if (isShown && windowVisibility == VISIBLE) postInvalidateDelayed(33L)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

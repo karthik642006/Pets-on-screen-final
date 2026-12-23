@@ -37,19 +37,19 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Button
+import com.petsonscreen.app.ui.theme.PetButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.petsonscreen.app.ui.theme.PetOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.petsonscreen.app.ui.theme.PetTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -509,7 +509,7 @@ fun SettingsScreen(
                         )
 
                         if (prefs.conversation.isNotEmpty()) {
-                            TextButton(
+                            PetTextButton(
                                 onClick = onClearConversation,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 modifier = Modifier.testTag("settings_clear_history")
@@ -567,7 +567,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
+                        PetOutlinedButton(
                             onClick = {
                                 if (isListening) {
                                     speechRecognizer?.stopListening()
@@ -587,7 +587,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (isListening) PetColors.ChampagneGold else PetColors.HairlineBorder
+                                if (isListening) PetColors.GoldInk else PetColors.ControlBorder
                             ),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = if (isListening) PetColors.ChampagneTint else PetColors.CanvasBackground,
@@ -595,13 +595,13 @@ fun SettingsScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .height(52.dp)
                                 .testTag("settings_talk_button")
                         ) {
                             Icon(
                                 imageVector = if (isListening) Icons.Filled.GraphicEq else Icons.Filled.Mic,
                                 contentDescription = "Talk",
-                                tint = if (isListening) PetColors.ChampagneGold else PetColors.ObsidianInk,
+                                tint = if (isListening) PetColors.GoldInk else PetColors.ObsidianInk,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -613,7 +613,7 @@ fun SettingsScreen(
                             )
                         }
 
-                        Button(
+                        PetButton(
                             onClick = {
                                 if (commandText.isNotBlank()) {
                                     onSendCommand(commandText)
@@ -625,12 +625,12 @@ fun SettingsScreen(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PetColors.ObsidianInk,
                                 contentColor = Color.White,
-                                disabledContainerColor = PetColors.StageBackground,
-                                disabledContentColor = PetColors.SubtleNumbers
+                                disabledContainerColor = PetColors.DisabledSurface,
+                                disabledContentColor = PetColors.SecondaryMuted
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .height(52.dp)
                                 .testTag("settings_send_button")
                         ) {
                             Text(
@@ -678,17 +678,17 @@ fun SettingsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    OutlinedButton(
+                                    PetOutlinedButton(
                                         onClick = onCancelAction,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(48.dp)
+                                            .height(52.dp)
                                             .testTag("settings_cancel_pending")
                                     ) {
                                         Text("Cancel", color = PetColors.ObsidianInk)
                                     }
-                                    Button(
+                                    PetButton(
                                         onClick = onConfirmAction,
                                         shape = RoundedCornerShape(12.dp),
                                         colors = ButtonDefaults.buttonColors(
@@ -697,7 +697,7 @@ fun SettingsScreen(
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(48.dp)
+                                            .height(52.dp)
                                             .testTag("settings_confirm_pending")
                                     ) {
                                         Text("Confirm")

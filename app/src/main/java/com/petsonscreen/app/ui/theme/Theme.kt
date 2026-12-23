@@ -23,10 +23,14 @@ object PetColors {
     val ObsidianInk = Color(0xFF111318)
     val SecondaryMuted = Color(0xFF5B6475)
     val SubtleNumbers = Color(0xFF9CA3AF)
-    val ChampagneGold = Color(0xFFB68D40)
+    val ChampagneGold = Color(0xFFB68D40) // decorative gold on dark surfaces
+    val GoldAction = Color(0xFFE9C46A)
+    val GoldInk = Color(0xFF76551C)
+    val ControlBorder = Color(0xFF788394)
+    val DisabledSurface = Color(0xFFE4E7EC)
     val ChampagneTint = Color(0xFFFBF7EE)
     val ChampagneBorder = Color(0xFFE6D6B5)
-    val DestructiveRed = Color(0xFFC93B43)
+    val DestructiveRed = Color(0xFFB42318)
     val DestructiveTint = Color(0xFFFDF2F2)
 }
 
@@ -53,7 +57,7 @@ private val EditorialColorScheme = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = PetColors.ChampagneTint,
     onPrimaryContainer = PetColors.ObsidianInk,
-    secondary = PetColors.ChampagneGold,
+    secondary = PetColors.GoldInk,
     onSecondary = Color.White,
     secondaryContainer = PetColors.ChampagneTint,
     onSecondaryContainer = PetColors.ObsidianInk,
@@ -64,7 +68,7 @@ private val EditorialColorScheme = lightColorScheme(
     onSurface = PetColors.ObsidianInk,
     surfaceVariant = PetColors.StageBackground,
     onSurfaceVariant = PetColors.SecondaryMuted,
-    outline = PetColors.HairlineBorder,
+    outline = PetColors.ControlBorder,
     outlineVariant = PetColors.ChampagneBorder,
     error = PetColors.DestructiveRed,
     onError = Color.White

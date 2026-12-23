@@ -35,12 +35,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.petsonscreen.app.ui.theme.PetOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.petsonscreen.app.ui.theme.PetTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -216,7 +216,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Group,
                                 contentDescription = "Active Companions",
-                                tint = PetColors.ChampagneGold,
+                                tint = PetColors.GoldInk,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -236,19 +236,19 @@ fun HomeScreen(
                         style = TabularNumberStyle.copy(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = PetColors.ChampagneGold
+                            color = PetColors.GoldInk
                         )
                     )
                 }
             }
 
             if (prefs.enabled) {
-                OutlinedButton(
+                PetOutlinedButton(
                     onClick = onTogglePetsHidden,
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(
                         1.dp,
-                        if (prefs.petsHidden) PetColors.ChampagneGold else PetColors.HairlineBorder
+                        if (prefs.petsHidden) PetColors.GoldInk else PetColors.ControlBorder
                     ),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (prefs.petsHidden) PetColors.ChampagneTint else PetColors.CardSurface,
@@ -469,7 +469,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = "Selected",
-                                    tint = PetColors.ChampagneGold,
+                                    tint = PetColors.GoldInk,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -478,7 +478,7 @@ fun HomeScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showCountPicker = false }) {
+                PetTextButton(onClick = { showCountPicker = false }) {
                     Text("Close", color = PetColors.ObsidianInk)
                 }
             }

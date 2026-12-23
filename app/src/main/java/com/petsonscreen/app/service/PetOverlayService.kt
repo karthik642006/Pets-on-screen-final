@@ -134,6 +134,8 @@ class PetOverlayService : Service() {
                     entry.view.visibility = targetVisibility
                 }
                 if (!isEmotePaused) {
+                    val previousX = entry.params.x
+                    val previousY = entry.params.y
                     val sizeChanged = entry.params.width != spritePx || entry.params.height != spritePx
                     if (sizeChanged) {
                         entry.params.width = spritePx
@@ -142,10 +144,10 @@ class PetOverlayService : Service() {
                     entry.mascot.tick(safe.widthF, safe.heightF, spritePx.toFloat(), currentPrefs.speed)
                     entry.mascot.clampToBounds(safe.widthF, safe.heightF, spritePx.toFloat())
                     applySafeWindowPosition(entry, safe, spritePx)
-                    runCatching {
-                        windowManager.updateViewLayout(entry.view, entry.params)
+                    if (sizeChanged || previousX != entry.params.x || previousY != entry.params.y) {
+                        runCatching { windowManager.updateViewLayout(entry.view, entry.params) }
                     }
-                    entry.view.invalidate()
+                    entry.view.invalidateIfSpriteChanged()
                 }
             }
             mainHandler.postDelayed(this, TICK_MS)
@@ -154,7 +156,7 @@ class PetOverlayService : Service() {
 
     private val reshuffleRunnable = object : Runnable {
         override fun run() {
-            if (currentPrefs.enabled && !currentPrefs.petsHidden) {
+            if (isScreenOn && currentPrefs.enabled && !currentPrefs.petsHidden) {
                 rebuildActivePets(forceReshuffle = true)
             }
             val intervalMs = currentPrefs.timeChange.coerceIn(1, 60) * 60_000L
@@ -317,6 +319,11 @@ class PetOverlayService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        PetSpriteCache.trimMemory()
     }
 
     override fun onDestroy() {
@@ -1238,6 +1245,20 @@ class PetOverlayService : Service() {
             Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG
         )
         private val drawMatrix = Matrix()
+        private var lastDrawnFrame = -1
+        private var lastDrawnFacingRight = false
+        private var lastDrawnAlign: SpriteEdgeAlign? = null
+        private var lastDrawnWidth = -1
+        private var lastDrawnHeight = -1
+
+        fun invalidateIfSpriteChanged() {
+            if (lastDrawnFrame != mascot.currentFrameIndex ||
+                lastDrawnFacingRight != mascot.facingRight ||
+                lastDrawnAlign != mascot.edgeAlign() ||
+                lastDrawnWidth != width || lastDrawnHeight != height) {
+                invalidate()
+            }
+        }
 
         private var velocityTracker: VelocityTracker? = null
         private var downRawX = 0f
@@ -1268,6 +1289,11 @@ class PetOverlayService : Service() {
             val sx = width.toFloat() / bmp.width.toFloat()
             val sy = height.toFloat() / bmp.height.toFloat()
             val align = mascot.edgeAlign()
+            lastDrawnFrame = mascot.currentFrameIndex
+            lastDrawnFacingRight = mascot.facingRight
+            lastDrawnAlign = align
+            lastDrawnWidth = width
+            lastDrawnHeight = height
             val shiftX = when (align) {
                 SpriteEdgeAlign.LEFT_WALL -> -(content.leftFrac * width)
                 SpriteEdgeAlign.RIGHT_WALL -> +(content.leftFrac * width)

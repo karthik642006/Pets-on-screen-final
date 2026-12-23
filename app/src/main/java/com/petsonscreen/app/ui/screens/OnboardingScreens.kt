@@ -25,14 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.Button
+import com.petsonscreen.app.ui.theme.PetButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.petsonscreen.app.ui.theme.PetTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -208,7 +208,7 @@ fun IntroCarouselScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(
+                PetTextButton(
                     onClick = onFinishIntro,
                     modifier = Modifier.testTag("intro_skip_button")
                 ) {
@@ -307,7 +307,7 @@ fun IntroCarouselScreen(
             }
 
             val isLast = pagerState.currentPage == INTRO_PAGES.lastIndex
-            Button(
+            PetButton(
                 onClick = {
                     if (isLast) {
                         onFinishIntro()

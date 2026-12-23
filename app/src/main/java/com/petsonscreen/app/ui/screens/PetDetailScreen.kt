@@ -31,15 +31,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.petsonscreen.app.ui.theme.PetButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.petsonscreen.app.ui.theme.PetOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.petsonscreen.app.ui.theme.PetTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -246,7 +246,7 @@ fun PetDetailScreen(
                         }
 
                         availableEmotes.forEach { emote ->
-                            Button(
+                            PetButton(
                                 onClick = {
                                     emoteSeq += 1L
                                     localEmoteTrigger = EmoteTriggerEvent(
@@ -352,10 +352,10 @@ fun PetDetailScreen(
 
             // Add / Remove Home CTA
             if (isInHome) {
-                OutlinedButton(
+                PetOutlinedButton(
                     onClick = { onRemoveFromHome(pet.id) },
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, PetColors.DestructiveRed.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, PetColors.DestructiveRed),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = PetColors.DestructiveTint,
                         contentColor = PetColors.DestructiveRed
@@ -379,7 +379,7 @@ fun PetDetailScreen(
                     )
                 }
             } else {
-                Button(
+                PetButton(
                     onClick = {
                         val added = onAddToHome(pet.id)
                         if (!added) {
@@ -429,7 +429,7 @@ fun PetDetailScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showSlotsFullDialog = false }) {
+                PetTextButton(onClick = { showSlotsFullDialog = false }) {
                     Text("OK", color = PetColors.ObsidianInk)
                 }
             }
@@ -450,7 +450,7 @@ fun PetDetailScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                PetTextButton(
                     onClick = {
                         showDeleteConfirmDialog = false
                         onDeleteImported(pet.id)
@@ -461,7 +461,7 @@ fun PetDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                PetTextButton(onClick = { showDeleteConfirmDialog = false }) {
                     Text("Cancel", color = PetColors.SecondaryMuted)
                 }
             }

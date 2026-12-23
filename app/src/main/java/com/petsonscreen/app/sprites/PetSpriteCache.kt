@@ -27,24 +27,34 @@ data class SpriteContentBounds(
 }
 
 object PetSpriteCache {
-    private const val MAX_SCALED_CACHE_BYTES = 48 * 1024 * 1024 // 48 MB for crisp 1 mm..15 cm caches
+    private const val MAX_RAW_CACHE_BYTES = 24 * 1024 * 1024
+    private const val MAX_SCALED_CACHE_BYTES = 32 * 1024 * 1024
+    private const val MAX_COMPOSE_CACHE_BYTES = 16 * 1024 * 1024
     private const val ALPHA_THRESHOLD = 16
 
-    private val rawBitmapCache = ConcurrentHashMap<String, Bitmap>()
+    private val rawBitmapCache = object : LruCache<String, Bitmap>(MAX_RAW_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
+    }
     private val contentBoundsCache = ConcurrentHashMap<String, SpriteContentBounds>()
 
     private val scaledBitmapCache = object : LruCache<String, Bitmap>(MAX_SCALED_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
     }
 
-    private val composeCache = object : LruCache<String, ImageBitmap>(MAX_SCALED_CACHE_BYTES) {
+    private val composeCache = object : LruCache<String, ImageBitmap>(MAX_COMPOSE_CACHE_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
             (value.width * value.height * 4).coerceAtLeast(1)
     }
 
+    fun trimMemory() {
+        composeCache.evictAll()
+        scaledBitmapCache.trimToSize(MAX_SCALED_CACHE_BYTES / 2)
+        rawBitmapCache.trimToSize(MAX_RAW_CACHE_BYTES / 2)
+    }
+
     fun clearPet(petId: Int) {
         val prefix = "${petId}_"
-        rawBitmapCache.keys.filter { it.startsWith(prefix) }.forEach { rawBitmapCache.remove(it) }
+        rawBitmapCache.snapshot().keys.filter { it.startsWith(prefix) }.forEach { rawBitmapCache.remove(it) }
         contentBoundsCache.keys.filter { it.startsWith(prefix) }.forEach { contentBoundsCache.remove(it) }
         synchronized(scaledBitmapCache) {
             scaledBitmapCache.snapshot().keys.filter { it.startsWith(prefix) }.forEach {
@@ -92,19 +102,15 @@ object PetSpriteCache {
         targetSizePx: Int = 0
     ): Bitmap {
         val idx = frameIndex.coerceIn(0, 45)
-        val raw = getRawBitmap(context, petId, idx)
-        if (targetSizePx <= 0) return raw
+        if (targetSizePx <= 0) return getRawBitmap(context, petId, idx)
 
         val bucket = resolveScaleBucket(targetSizePx)
-        val rawMax = maxOf(raw.width, raw.height)
-        if (bucket == rawMax) {
-            return raw
-        }
-
         val key = "${petId}_${idx}_$bucket"
-        synchronized(scaledBitmapCache) {
-            scaledBitmapCache.get(key)?.let { return it }
-        }
+        // Hit the scaled cache before decoding a raw frame.
+        scaledBitmapCache.get(key)?.let { return it }
+        val raw = getRawBitmap(context, petId, idx)
+        val rawMax = maxOf(raw.width, raw.height)
+        if (bucket == rawMax) return raw
         val processed = if (bucket < rawMax) {
             downscaleCrisp(raw, bucket)
         } else {
@@ -131,9 +137,10 @@ object PetSpriteCache {
 
     private fun getRawBitmap(context: Context, petId: Int, frameIndex: Int): Bitmap {
         val key = "${petId}_$frameIndex"
-        return rawBitmapCache.getOrPut(key) {
-            loadFromDiskOrFallback(context.applicationContext, petId, frameIndex)
-        }
+        rawBitmapCache.get(key)?.let { return it }
+        val decoded = loadFromDiskOrFallback(context.applicationContext, petId, frameIndex)
+        // Do not recycle evicted bitmaps: a visible frame may still hold a reference.
+        return rawBitmapCache.put(key, decoded) ?: decoded
     }
 
     private fun decodeOptions(): BitmapFactory.Options = BitmapFactory.Options().apply {

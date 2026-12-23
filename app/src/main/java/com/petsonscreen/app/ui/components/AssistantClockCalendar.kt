@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.Button
+import com.petsonscreen.app.ui.theme.PetButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
@@ -42,13 +42,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.petsonscreen.app.ui.theme.PetOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.petsonscreen.app.ui.theme.PetTextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
@@ -205,7 +205,7 @@ fun RealTimeClockCard(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = Color.White.copy(alpha = 0.08f),
                         labelColor = Color.White.copy(alpha = 0.9f),
-                        selectedContainerColor = PetColors.ChampagneGold,
+                        selectedContainerColor = PetColors.GoldAction,
                         selectedLabelColor = PetColors.ObsidianInk
                     ),
                     border = FilterChipDefaults.filterChipBorder(
@@ -287,10 +287,10 @@ fun RealTimeClockCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                PetButton(
                     onClick = onSetAlarmClick,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PetColors.ChampagneGold,
+                        containerColor = PetColors.GoldAction,
                         contentColor = PetColors.ObsidianInk
                     ),
                     shape = RoundedCornerShape(14.dp),
@@ -313,7 +313,7 @@ fun RealTimeClockCard(
                 }
 
                 if (onOpenCalendarClick != null) {
-                    OutlinedButton(
+                    PetOutlinedButton(
                         onClick = onOpenCalendarClick,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -321,7 +321,7 @@ fun RealTimeClockCard(
                         ),
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            Color.White.copy(alpha = 0.28f)
+                            Color.White.copy(alpha = 0.65f)
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -504,7 +504,7 @@ fun CompactClockBanner(
                     )
                 }
             }
-            TextButton(
+            PetTextButton(
                 onClick = onSetAlarmClick,
                 modifier = Modifier.testTag("banner_pick_time_button")
             ) {
@@ -576,7 +576,7 @@ fun AssistantCalendarCard(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (displayedMonth != YearMonth.from(today) || selectedDate != today) {
-                        TextButton(
+                        PetTextButton(
                             onClick = {
                                 onChangeMonth(YearMonth.from(today))
                                 onSelectDate(today)
@@ -585,7 +585,7 @@ fun AssistantCalendarCard(
                         ) {
                             Text(
                                 text = stringResource(R.string.assistant_calendar_today),
-                                color = PetColors.ChampagneGold,
+                                color = PetColors.GoldInk,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.sp
                             )
@@ -759,7 +759,7 @@ fun AssistantCalendarCard(
                     )
                 }
 
-                Button(
+                PetButton(
                     onClick = { onSetAlarmForDate(selectedDate) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PetColors.ObsidianInk,
@@ -931,7 +931,7 @@ fun RealTimeAlarmPickerDialog(
                         clockDialColor = PetColors.StageBackground,
                         clockDialSelectedContentColor = Color.White,
                         clockDialUnselectedContentColor = PetColors.ObsidianInk,
-                        selectorColor = PetColors.ChampagneGold,
+                        selectorColor = PetColors.GoldInk,
                         containerColor = PetColors.CardSurface,
                         periodSelectorBorderColor = PetColors.HairlineBorder,
                         periodSelectorSelectedContainerColor = PetColors.ObsidianInk,
@@ -1087,7 +1087,7 @@ fun RealTimeAlarmPickerDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(
+                    PetTextButton(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("alarm_cancel_button")
                     ) {
@@ -1097,7 +1097,7 @@ fun RealTimeAlarmPickerDialog(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    PetButton(
                         onClick = {
                             val finalTitle = title.trim().ifBlank { "Pet Alarm" }
                             onSave(
@@ -1139,7 +1139,7 @@ fun RealTimeAlarmPickerDialog(
             onDismissRequest = { showDatePicker = false },
             colors = DatePickerDefaults.colors(containerColor = PetColors.CardSurface),
             confirmButton = {
-                TextButton(
+                PetTextButton(
                     onClick = {
                         datePickerState.selectedDateMillis?.let { millis ->
                             selectedDate = Instant.ofEpochMilli(millis)
@@ -1158,7 +1158,7 @@ fun RealTimeAlarmPickerDialog(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
+                PetTextButton(onClick = { showDatePicker = false }) {
                     Text(
                         text = stringResource(R.string.assistant_cancel_action),
                         color = PetColors.SecondaryMuted
@@ -1219,7 +1219,7 @@ fun SimpleClockTimePickerDialog(
                     colors = TimePickerDefaults.colors(
                         clockDialColor = PetColors.StageBackground,
                         clockDialSelectedContentColor = Color.White,
-                        selectorColor = PetColors.ChampagneGold,
+                        selectorColor = PetColors.GoldInk,
                         timeSelectorSelectedContainerColor = PetColors.ChampagneTint,
                         periodSelectorSelectedContainerColor = PetColors.ObsidianInk,
                         periodSelectorSelectedContentColor = Color.White
@@ -1229,10 +1229,10 @@ fun SimpleClockTimePickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    PetTextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.assistant_cancel_action), color = PetColors.SecondaryMuted)
                     }
-                    Button(
+                    PetButton(
                         onClick = {
                             onTimeSelected(AlarmTimeHelper.formatTime12h(state.hour, state.minute))
                         },

@@ -33,7 +33,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.petsonscreen.app.ui.theme.PetOutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -294,11 +294,11 @@ fun CollectionScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                OutlinedButton(
+                PetOutlinedButton(
                     onClick = { onPageChange(safePage - 1) },
                     enabled = safePage > 0,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, PetColors.HairlineBorder),
+                    border = BorderStroke(1.5.dp, PetColors.ControlBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = PetColors.CardSurface,
                         contentColor = PetColors.ObsidianInk
@@ -323,11 +323,11 @@ fun CollectionScreen(
                     )
                 )
 
-                OutlinedButton(
+                PetOutlinedButton(
                     onClick = { onPageChange(safePage + 1) },
                     enabled = safePage < totalPages - 1,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, PetColors.HairlineBorder),
+                    border = BorderStroke(1.5.dp, PetColors.ControlBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = PetColors.CardSurface,
                         contentColor = PetColors.ObsidianInk

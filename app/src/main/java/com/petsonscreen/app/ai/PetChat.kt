@@ -211,15 +211,29 @@ tell me a fun fact|tell me something interesting|An octopus has three hearts. Th
     private val index by lazy { LocalAnswers(facts) }
     private fun basic(raw:String, normalized:String, lang:String, name:String):String? {
         math(raw,lang)?.let { return it }
-        val q = normalized.removePrefix("hey "+PetBrain.normalize(name)+" ").removePrefix("please ")
-            .removePrefix("can you tell me ").removeSuffix(" please")
+        val q = normalized
+            .removePrefix("hey ${PetBrain.normalize(name)} ")
+            .removePrefix("ok ")
+            .removePrefix("okay ")
+            .removePrefix("please ")
+            .removePrefix("can you tell me ")
+            .removePrefix("tell me ")
+            .removeSuffix(" please")
+            .removeSuffix(" right now")
+            .removeSuffix(" now")
+            .trim()
         val now = ZonedDateTime.now()
-        val locale = if(lang=="tanglish") Locale.ENGLISH else Locale.forLanguageTag(lang)
-        when(q) {
-            "time","what time is it","what is the time","what s the time","current time","time enna","மணி என்ன","இப்போ மணி என்ன","समय क्या है" ->
-                return now.format(DateTimeFormatter.ofPattern("h:mm a",locale))
-            "what is the date","what s the date today","what is today s date","today s date","today date","what day is it","what day is it today","இன்று என்ன தேதி","innaiku enna date","आज की तारीख क्या है" ->
-                return now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",locale))
+        val locale = if (lang == "tanglish") Locale.ENGLISH else Locale.forLanguageTag(lang)
+        when (q) {
+            "time", "the time", "what time", "what time is it", "what is the time", "what s the time",
+            "whats the time", "current time", "time enna", "ippo time enna", "மணி என்ன", "இப்போ மணி என்ன", "समय क्या है" ->
+                return now.format(DateTimeFormatter.ofPattern("h:mm a", locale))
+            "date", "the date", "what date", "what date is it", "what is the date", "what is the date today",
+            "what s the date", "what s the date today", "what is today", "what s today", "what is today s date",
+            "what s today s date", "today s date", "today date", "todays date", "date today",
+            "what day", "what day is it", "what day is it today", "what day is today",
+            "இன்று என்ன தேதி", "innaiku enna date", "today enna date", "आज की तारीख क्या है" ->
+                return now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale))
             "இந்தியாவின் தலைநகரம் என்ன","இந்தியாவின் தலைநகர் என்ன","இந்திய தலைநகரம் எது" -> return "இந்தியாவின் தலைநகர் புது டெல்லி."
             "இந்தியாவின் தலைநகரம் எது","இந்தியாவின் தலைநகர் எது" -> return "இந்தியாவின் தலைநகர் புது டெல்லி."
             "தமிழ்நாட்டின் தலைநகரம் எது","தமிழ்நாட்டின் தலைநகர் என்ன" -> return "தமிழ்நாட்டின் தலைநகர் சென்னை."

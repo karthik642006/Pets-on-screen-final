@@ -33,14 +33,16 @@ internal class TypeBox(private val panel:LinearLayout, private val wm:WindowMana
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         minHeight = (48 * resources.displayMetrics.density).toInt()
+        val padH = (12 * resources.displayMetrics.density).toInt()
+        setPadding(padH, 0, padH, 0)
         isFocusable = true
     }
     init {
         panel.addView(field)
         panel.addView(button)
-        button.setOnClickListener { if(field.visibility==View.VISIBLE) send() else open() }
-        field.setOnEditorActionListener { _,id,_ ->
-            if (id==EditorInfo.IME_ACTION_SEND) { send(); true } else false
+        button.setOnClickListener { if (field.visibility == View.VISIBLE) send() else open() }
+        field.setOnEditorActionListener { _, id, _ ->
+            if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false
         }
     }
     fun open() {
@@ -51,25 +53,38 @@ internal class TypeBox(private val panel:LinearLayout, private val wm:WindowMana
         params.y = minOf(params.y, (48 * context.resources.displayMetrics.density).toInt())
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         field.visibility = View.VISIBLE
+        button.visibility = View.VISIBLE
         button.text = "Send"
-        runCatching { wm.updateViewLayout(panel,params) }
+        runCatching { wm.updateViewLayout(panel, params) }
         field.requestFocus()
-        field.post { if (field.isAttachedToWindow) keyboard?.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT) }
+        field.post { if (field.isAttachedToWindow) keyboard?.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT) }
+    }
+    fun reset() {
+        if (field.visibility == View.VISIBLE) {
+            keyboard?.hideSoftInputFromWindow(field.windowToken, 0)
+            field.clearFocus()
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            runCatching { wm.updateViewLayout(panel, params) }
+        }
+        field.text?.clear()
+        field.visibility = View.GONE
+        button.text = "Type instead"
+        button.visibility = View.VISIBLE
     }
     private fun send() {
         val value = field.text.toString().trim()
-        if(value.isEmpty() || field.visibility!=View.VISIBLE) return
+        if (value.isEmpty() || field.visibility != View.VISIBLE) return
         hide()
         submit(value)
     }
     fun hide() {
-        if(field.visibility==View.VISIBLE) {
-            keyboard?.hideSoftInputFromWindow(field.windowToken,0)
+        if (field.visibility == View.VISIBLE) {
+            keyboard?.hideSoftInputFromWindow(field.windowToken, 0)
             field.clearFocus()
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            runCatching { wm.updateViewLayout(panel,params) }
+            runCatching { wm.updateViewLayout(panel, params) }
         }
-        field.visibility=View.GONE
-        button.visibility=View.GONE
+        field.visibility = View.GONE
+        button.visibility = View.GONE
     }
 }

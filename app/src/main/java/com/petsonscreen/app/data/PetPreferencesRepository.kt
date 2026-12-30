@@ -41,20 +41,24 @@ class PetPreferencesRepository private constructor(context: Context) {
     private val _emoteEvents = MutableStateFlow<EmoteTriggerEvent?>(null)
     val emoteEvents: StateFlow<EmoteTriggerEvent?> = _emoteEvents.asStateFlow()
 
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         _state.value = readSnapshot()
-        val seq = prefs.getLong(KEY_CMD_SEQ, 0L)
-        val cmdName = prefs.getString(KEY_CMD_ACTION, null)
-        if (seq > 0L && cmdName != null) {
-            runCatching { PetCommandAction.valueOf(cmdName) }.getOrNull()?.let { action ->
-                _commandEvents.value = CommandEvent(seq, action)
+        if (key == KEY_CMD_SEQ) {
+            val seq = prefs.getLong(KEY_CMD_SEQ, 0L)
+            val cmdName = prefs.getString(KEY_CMD_ACTION, null)
+            if (seq > 0L && cmdName != null) {
+                runCatching { PetCommandAction.valueOf(cmdName) }.getOrNull()?.let { action ->
+                    _commandEvents.value = CommandEvent(seq, action)
+                }
             }
         }
-        val emoteSeq = prefs.getLong(KEY_EMOTE_SEQ, 0L)
-        val emoteId = prefs.getString(KEY_EMOTE_ID, null)
-        val emotePetId = prefs.getInt(KEY_EMOTE_PET_ID, 8)
-        if (emoteSeq > 0L && !emoteId.isNullOrBlank()) {
-            _emoteEvents.value = EmoteTriggerEvent(emoteSeq, emoteId, emotePetId)
+        if (key == KEY_EMOTE_SEQ) {
+            val emoteSeq = prefs.getLong(KEY_EMOTE_SEQ, 0L)
+            val emoteId = prefs.getString(KEY_EMOTE_ID, null)
+            val emotePetId = prefs.getInt(KEY_EMOTE_PET_ID, 8)
+            if (emoteSeq > 0L && !emoteId.isNullOrBlank()) {
+                _emoteEvents.value = EmoteTriggerEvent(emoteSeq, emoteId, emotePetId)
+            }
         }
     }
 
@@ -166,6 +170,10 @@ class PetPreferencesRepository private constructor(context: Context) {
         prefs.edit().putString(KEY_SLOTS, encodeSlots(current)).apply()
         reload()
     }
+
+    fun currentCommandSeq(): Long = prefs.getLong(KEY_CMD_SEQ, 0L)
+
+    fun currentEmoteSeq(): Long = prefs.getLong(KEY_EMOTE_SEQ, 0L)
 
     fun dispatchPetCommand(action: PetCommandAction) {
         val seq = prefs.getLong(KEY_CMD_SEQ, 0L) + 1L

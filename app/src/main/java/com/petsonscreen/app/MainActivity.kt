@@ -73,7 +73,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.petsonscreen.app.model.PetAppPreferences
+import com.petsonscreen.app.service.AssistantAlarmService
 import com.petsonscreen.app.service.PetOverlayService
+import com.petsonscreen.app.ui.components.AlarmRingingOverlay
 import com.petsonscreen.app.ui.components.InAppPetOverlay
 import com.petsonscreen.app.ui.screens.CollectionScreen
 import com.petsonscreen.app.ui.screens.HomeScreen
@@ -155,7 +157,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleTargetTabIntent(intent: Intent?) {
         val target = intent?.getStringExtra(EXTRA_TARGET_TAB)
-        if (target == TAB_HOME || target == TAB_SETTINGS) {
+        if (target == TAB_HOME || target == TAB_COLLECTION || target == TAB_ASSISTANT || target == TAB_SETTINGS) {
             pendingTabFromIntent.value = target
         }
     }
@@ -164,6 +166,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_TARGET_TAB = "extra_target_tab"
         const val EXTRA_START_SPEAK = "extra_start_speak"
         const val TAB_HOME = "home"
+        const val TAB_COLLECTION = "collection"
+        const val TAB_ASSISTANT = "assistant"
         const val TAB_SETTINGS = "settings"
     }
 }
@@ -191,42 +195,77 @@ private fun PetsOnScreenApp(
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val pendingAction by viewModel.pendingConfirmation.collectAsStateWithLifecycle()
     val lastPetReply by viewModel.lastPetReply.collectAsStateWithLifecycle()
+    val activeRingingAlarm by AssistantAlarmService.activeAlarm.collectAsStateWithLifecycle()
     var openEmotesPetId by remember { mutableStateOf<Int?>(null) }
     val speechLocaleTag = remember(prefs.petBrainLanguage) { viewModel.currentSpeechLocaleTag() }
 
-    // TextToSpeech engine for Companion Command spoken replies
+    // TextToSpeech engine for Companion Command spoken replies (deferred off startup frame)
     var ttsEngine by remember { mutableStateOf<TextToSpeech?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
 
-    DisposableEffect(context) {
-        val engine = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
-            }
-        }
-        engine.language = Locale.getDefault()
-        ttsEngine = engine
+    DisposableEffect(Unit) {
         onDispose {
+            ttsEngine?.let { engine ->
+                runCatching {
+                    engine.stop()
+                    engine.shutdown()
+                }
+            }
+            ttsEngine = null
+            ttsReady = false
+        }
+    }
+
+    LaunchedEffect(context) {
+        // Let the first frame finish SurfaceSyncGroup before binding the TTS IPC service
+        kotlinx.coroutines.delay(1500L)
+        if (ttsEngine == null) {
             runCatching {
-                engine.stop()
-                engine.shutdown()
+                val engine = TextToSpeech(context.applicationContext) { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        ttsReady = true
+                    }
+                }
+                ttsEngine = engine
             }
         }
     }
 
     LaunchedEffect(ttsReady) {
         viewModel.ttsSpeechEvents.collect { utterance ->
-            val engine = ttsEngine
-            if (ttsReady && engine != null) {
+            var engine = ttsEngine
+            if (engine == null) {
+                runCatching {
+                    engine = TextToSpeech(context.applicationContext) { status ->
+                        if (status == TextToSpeech.SUCCESS) {
+                            ttsReady = true
+                            val active = ttsEngine ?: return@TextToSpeech
+                            runCatching {
+                                val req = Locale.forLanguageTag(utterance.localeTag)
+                                val res = active.setLanguage(req)
+                                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                    active.language = Locale.US
+                                }
+                                active.setPitch(utterance.pitch.coerceIn(0.6f, 1.5f))
+                                active.setSpeechRate(utterance.rate.coerceIn(0.6f, 1.4f))
+                                active.speak(utterance.text, TextToSpeech.QUEUE_FLUSH, null, "pet_cmd_${utterance.id}")
+                            }
+                        }
+                    }
+                    ttsEngine = engine
+                }
+                return@collect
+            }
+            if (ttsReady) {
                 runCatching {
                     val requestedLocale = Locale.forLanguageTag(utterance.localeTag)
-                    val res = engine.setLanguage(requestedLocale)
+                    val res = engine!!.setLanguage(requestedLocale)
                     if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        engine.language = Locale.US
+                        engine!!.language = Locale.US
                     }
-                    engine.setPitch(utterance.pitch.coerceIn(0.6f, 1.5f))
-                    engine.setSpeechRate(utterance.rate.coerceIn(0.6f, 1.4f))
-                    engine.speak(utterance.text, TextToSpeech.QUEUE_FLUSH, null, "pet_cmd_${utterance.id}")
+                    engine!!.setPitch(utterance.pitch.coerceIn(0.6f, 1.5f))
+                    engine!!.setSpeechRate(utterance.rate.coerceIn(0.6f, 1.4f))
+                    engine!!.speak(utterance.text, TextToSpeech.QUEUE_FLUSH, null, "pet_cmd_${utterance.id}")
                 }
             }
         }
@@ -268,7 +307,12 @@ private fun PetsOnScreenApp(
     // Handle quick-menu deep links from PetOverlayService
     LaunchedEffect(pendingTab, prefs.onboarded) {
         if (pendingTab != null && prefs.onboarded) {
-            val route = if (pendingTab == MainActivity.TAB_SETTINGS) Routes.SETTINGS else Routes.HOME
+            val route = when (pendingTab) {
+                MainActivity.TAB_SETTINGS -> Routes.SETTINGS
+                MainActivity.TAB_COLLECTION -> Routes.COLLECTION
+                MainActivity.TAB_ASSISTANT -> Routes.ASSISTANT
+                else -> Routes.HOME
+            }
             navController.navigate(route) {
                 popUpTo(Routes.HOME) { saveState = true }
                 launchSingleTop = true
@@ -478,6 +522,14 @@ private fun PetsOnScreenApp(
                 modifier = Modifier.fillMaxSize()
             )
         }
+
+        activeRingingAlarm?.let { ringing ->
+            AlarmRingingOverlay(
+                alarm = ringing,
+                onTurnOff = { AssistantAlarmService.stopAlarm(context) },
+                onSnooze = { AssistantAlarmService.snoozeAlarm(context) }
+            )
+        }
     }
 
     if (showOverlayDialog) {
@@ -571,7 +623,10 @@ private fun EditorialBottomBar(
                         Text(
                             text = label,
                             fontFamily = CleanSansFamily,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(

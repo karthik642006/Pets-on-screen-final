@@ -2,6 +2,7 @@ package com.petsonscreen.app.viewmodel
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,7 @@ import com.petsonscreen.app.emote.EmoteRegistry
 import com.petsonscreen.app.data.LifeAssistantRepository
 import com.petsonscreen.app.model.ActivityLogEntry
 import com.petsonscreen.app.model.AlarmReminderItem
+import com.petsonscreen.app.model.AlarmTimeHelper
 import com.petsonscreen.app.model.CommandEvent
 import com.petsonscreen.app.model.EmoteTriggerEvent
 import com.petsonscreen.app.model.MedicineItem
@@ -24,6 +26,9 @@ import com.petsonscreen.app.model.TaskItem
 import com.petsonscreen.app.model.TtsUtterance
 import com.petsonscreen.app.service.AssistantAlarmScheduler
 import com.petsonscreen.app.service.PetOverlayService
+import com.petsonscreen.app.ui.components.ActiveQuickAlarmUiState
+import com.petsonscreen.app.ui.components.StopwatchLap
+import com.petsonscreen.app.ui.components.StopwatchUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +38,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 
 sealed interface UiNavCommand {
     data object OpenHome : UiNavCommand
@@ -99,6 +105,124 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteAlarm(id: String) {
         AssistantAlarmScheduler.cancelAlarm(getApplication(), id)
         lifeRepository.deleteAlarm(id)
+        if (_activeQuickAlarm.value?.alarmId == id) {
+            _activeQuickAlarm.value = null
+        }
+    }
+
+    private val _stopwatchState = MutableStateFlow(StopwatchUiState())
+    val stopwatchState: StateFlow<StopwatchUiState> = _stopwatchState.asStateFlow()
+
+    private val _activeQuickAlarm = MutableStateFlow<ActiveQuickAlarmUiState?>(null)
+    val activeQuickAlarm: StateFlow<ActiveQuickAlarmUiState?> = _activeQuickAlarm.asStateFlow()
+
+    fun startStopwatch() {
+        val current = _stopwatchState.value
+        if (current.isRunning) return
+        _stopwatchState.value = current.copy(
+            isRunning = true,
+            startedAtElapsedRealtimeMs = SystemClock.elapsedRealtime()
+        )
+    }
+
+    fun pauseStopwatch() {
+        val current = _stopwatchState.value
+        if (!current.isRunning) return
+        val nowElapsed = SystemClock.elapsedRealtime()
+        _stopwatchState.value = current.copy(
+            isRunning = false,
+            elapsedBeforeStartMs = current.currentElapsedMs(nowElapsed),
+            startedAtElapsedRealtimeMs = 0L
+        )
+    }
+
+    fun lapStopwatch() {
+        val current = _stopwatchState.value
+        val totalMs = current.currentElapsedMs(SystemClock.elapsedRealtime())
+        if (totalMs <= 0L) return
+        val previousTotal = current.laps.firstOrNull()?.totalMs ?: 0L
+        val splitMs = (totalMs - previousTotal).coerceAtLeast(0L)
+        val lap = StopwatchLap(
+            number = current.laps.size + 1,
+            splitMs = splitMs,
+            totalMs = totalMs
+        )
+        _stopwatchState.value = current.copy(laps = listOf(lap) + current.laps)
+    }
+
+    fun resetStopwatch() {
+        _stopwatchState.value = StopwatchUiState()
+    }
+
+    fun startQuickAlarm(durationSeconds: Long, label: String, soundPreset: String) {
+        val safeSeconds = durationSeconds.coerceAtLeast(1L)
+        _activeQuickAlarm.value?.let { previous ->
+            deleteAlarm(previous.alarmId)
+        }
+        val target = LocalDateTime.now().plusSeconds(safeSeconds)
+        val formattedTime = AlarmTimeHelper.formatTime12h(target.hour, target.minute, target.second)
+        val cleanTitle = label.trim().ifBlank {
+            "Quick Alarm (${AlarmTimeHelper.formatDuration(safeSeconds * 1000L)})"
+        }
+        val alarm = AlarmReminderItem(
+            title = cleanTitle,
+            time = formattedTime,
+            date = target.toLocalDate().toString(),
+            recurring = false,
+            sound = soundPreset,
+            soundType = AlarmReminderItem.SOUND_TYPE_PRESET,
+            enabled = true
+        )
+        addAlarm(alarm)
+        _activeQuickAlarm.value = ActiveQuickAlarmUiState(
+            alarmId = alarm.id,
+            title = cleanTitle,
+            targetTimeLabel = formattedTime,
+            totalDurationMs = safeSeconds * 1000L,
+            endsAtEpochMs = System.currentTimeMillis() + safeSeconds * 1000L
+        )
+    }
+
+    fun cancelQuickAlarm(alarmId: String) {
+        deleteAlarm(alarmId)
+        if (_activeQuickAlarm.value?.alarmId == alarmId) {
+            _activeQuickAlarm.value = null
+        }
+    }
+
+    fun extendQuickAlarm(alarmId: String, extraSeconds: Long) {
+        val current = _activeQuickAlarm.value ?: return
+        if (current.alarmId != alarmId) return
+        val safeExtra = extraSeconds.coerceAtLeast(1L)
+        val existingAlarm = lifeRepository.alarms.value.find { it.id == alarmId }
+        val baseEpochMs = maxOf(current.endsAtEpochMs, System.currentTimeMillis())
+        val newEndsAtMs = baseEpochMs + safeExtra * 1000L
+        val remainingSeconds = ((newEndsAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
+        val newTarget = LocalDateTime.now().plusSeconds(remainingSeconds)
+        val newFormattedTime = AlarmTimeHelper.formatTime12h(newTarget.hour, newTarget.minute, newTarget.second)
+        val updatedAlarm = (existingAlarm ?: AlarmReminderItem(
+            id = alarmId,
+            title = current.title,
+            time = newFormattedTime,
+            date = newTarget.toLocalDate().toString(),
+            recurring = false,
+            sound = "Chime",
+            soundType = AlarmReminderItem.SOUND_TYPE_PRESET,
+            enabled = true
+        )).copy(
+            time = newFormattedTime,
+            date = newTarget.toLocalDate().toString(),
+            enabled = true
+        )
+        AssistantAlarmScheduler.cancelAlarm(getApplication(), alarmId)
+        lifeRepository.deleteAlarm(alarmId)
+        addAlarm(updatedAlarm)
+        _activeQuickAlarm.value = current.copy(
+            alarmId = updatedAlarm.id,
+            targetTimeLabel = newFormattedTime,
+            totalDurationMs = maxOf(current.totalDurationMs, remainingSeconds * 1000L),
+            endsAtEpochMs = newEndsAtMs
+        )
     }
 
     private val _canDrawOverlays = MutableStateFlow(Settings.canDrawOverlays(application))

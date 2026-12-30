@@ -68,11 +68,17 @@ class LifeAssistantRepository private constructor(context: Context) {
     }
 
     fun toggleTaskComplete(id: String) {
+        val nowMs = System.currentTimeMillis()
         val list = _tasks.value.map {
             if (it.id == id) {
                 val next = !it.isCompleted
-                if (next) logActivity("TASK", "Completed Task", it.title)
-                it.copy(isCompleted = next)
+                if (next) {
+                    logActivity("TASK", "Completed Task", it.title, nowMs)
+                    it.copy(isCompleted = true, completedAt = nowMs)
+                } else {
+                    logActivity("TASK", "Reopened Task", it.title, nowMs)
+                    it.copy(isCompleted = false, completedAt = null)
+                }
             } else it
         }
         _tasks.value = list
@@ -143,14 +149,24 @@ class LifeAssistantRepository private constructor(context: Context) {
     }
 
     fun deleteAlarm(id: String) {
+        val removed = _alarms.value.find { it.id == id }
         val list = _alarms.value.filter { it.id != id }
         _alarms.value = list
         saveAlarms(list)
+        if (removed != null && removed.customSoundPath.isNotBlank()) {
+            val remaining = list.mapNotNull { it.customSoundPath.takeIf(String::isNotBlank) }.toSet()
+            AlarmSoundStorage.deleteFileIfUnused(removed.customSoundPath, remaining)
+        }
     }
 
-    private fun logActivity(type: String, title: String, detail: String) {
-        val entry = ActivityLogEntry(type = type, title = title, detail = detail)
-        val list = listOf(entry) + _activityLogs.value.take(49)
+    private fun logActivity(
+        type: String,
+        title: String,
+        detail: String,
+        timestampMs: Long = System.currentTimeMillis()
+    ) {
+        val entry = ActivityLogEntry(type = type, title = title, detail = detail, timestamp = timestampMs)
+        val list = listOf(entry) + _activityLogs.value.take(MAX_ACTIVITY_LOGS - 1)
         _activityLogs.value = list
         saveLogs(list)
     }
@@ -223,6 +239,9 @@ class LifeAssistantRepository private constructor(context: Context) {
                     deadline = o.optString("deadline", ""),
                     recurring = o.optString("recurring", "None"),
                     isCompleted = o.optBoolean("isCompleted", false),
+                    completedAt = if (o.has("completedAt") && !o.isNull("completedAt")) {
+                        o.optLong("completedAt").takeIf { it > 0L }
+                    } else null,
                     assignedPetId = o.optInt("assignedPetId", 8),
                     timestamp = o.optLong("timestamp", System.currentTimeMillis())
                 )
@@ -242,6 +261,7 @@ class LifeAssistantRepository private constructor(context: Context) {
                 put("deadline", t.deadline)
                 put("recurring", t.recurring)
                 put("isCompleted", t.isCompleted)
+                if (t.completedAt != null) put("completedAt", t.completedAt)
                 put("assignedPetId", t.assignedPetId)
                 put("timestamp", t.timestamp)
             })
@@ -349,6 +369,10 @@ class LifeAssistantRepository private constructor(context: Context) {
                     date = o.optString("date", ""),
                     recurring = o.optBoolean("recurring", false),
                     sound = o.optString("sound", "Chime"),
+                    soundType = o.optString("soundType", AlarmReminderItem.SOUND_TYPE_PRESET),
+                    customSoundPath = o.optString("customSoundPath", ""),
+                    customSoundName = o.optString("customSoundName", ""),
+                    customSoundText = o.optString("customSoundText", ""),
                     vibration = o.optBoolean("vibration", true),
                     assignedPetId = o.optInt("assignedPetId", 8),
                     messageBoardId = o.optString("messageBoardId", ""),
@@ -369,6 +393,10 @@ class LifeAssistantRepository private constructor(context: Context) {
                 put("date", a.date)
                 put("recurring", a.recurring)
                 put("sound", a.sound)
+                put("soundType", a.soundType)
+                put("customSoundPath", a.customSoundPath)
+                put("customSoundName", a.customSoundName)
+                put("customSoundText", a.customSoundText)
                 put("vibration", a.vibration)
                 put("assignedPetId", a.assignedPetId)
                 put("messageBoardId", a.messageBoardId)
@@ -403,7 +431,7 @@ class LifeAssistantRepository private constructor(context: Context) {
 
     private fun saveLogs(list: List<ActivityLogEntry>) {
         val arr = JSONArray()
-        list.take(50).forEach { l ->
+        list.take(MAX_ACTIVITY_LOGS).forEach { l ->
             arr.put(JSONObject().apply {
                 put("id", l.id)
                 put("type", l.type)
@@ -416,6 +444,8 @@ class LifeAssistantRepository private constructor(context: Context) {
     }
 
     companion object {
+        private const val MAX_ACTIVITY_LOGS = 300
+
         @Volatile
         private var INSTANCE: LifeAssistantRepository? = null
 

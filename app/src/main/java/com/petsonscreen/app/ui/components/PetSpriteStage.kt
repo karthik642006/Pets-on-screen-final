@@ -97,10 +97,13 @@ fun PetSpriteFrame(
     edgeAlign: SpriteEdgeAlign = SpriteEdgeAlign.NONE
 ) {
     val context = LocalContext.current
-    val imageBitmap = remember(petId, frameIndex, targetSizePx) {
-        PetSpriteCache.getComposeFrame(context, petId, frameIndex, targetSizePx)
+    var scaledVersion by remember(petId, frameIndex, targetSizePx) { mutableIntStateOf(0) }
+    val imageBitmap = remember(petId, frameIndex, targetSizePx, scaledVersion) {
+        PetSpriteCache.getComposeFrameFastOrQueue(context, petId, frameIndex, targetSizePx) {
+            scaledVersion++
+        }
     }
-    val contentBounds = remember(petId, frameIndex) {
+    val contentBounds = remember(petId, frameIndex, scaledVersion) {
         PetSpriteCache.getContentBounds(context, petId, frameIndex)
     }
     Canvas(modifier = modifier) {
@@ -464,8 +467,11 @@ fun LivePetPlaygroundStage(
             }
         }
 
+        var lastHandledEmoteSeq by remember { mutableStateOf(emoteEvent?.seq ?: 0L) }
         LaunchedEffect(emoteEvent?.seq) {
             val evt = emoteEvent ?: return@LaunchedEffect
+            if (evt.seq <= lastHandledEmoteSeq) return@LaunchedEffect
+            lastHandledEmoteSeq = evt.seq
             val target = mascots.firstOrNull { it.petId == evt.targetPetId } ?: return@LaunchedEffect
             launchEmoteFor(target, evt.emoteId)
         }
@@ -529,18 +535,7 @@ fun LivePetPlaygroundStage(
                                                 mascot.startDrag()
                                                 down.consume()
 
-                                                val longPressJob: Job? = if (!mascot.isHeld && EmoteRegistry.hasEmotes(mascot.petId)) {
-                                                    coroutineScope.launch {
-                                                        delay(450L)
-                                                        if (maxDrag < tapSlopPx) {
-                                                            longPressTriggered = true
-                                                            mascot.endDrag(0f, 0f)
-                                                            launchEmoteFor(mascot, EmoteRegistry.EMOTE_BILLIONAIRES_COMMAND)
-                                                        }
-                                                    }
-                                                } else {
-                                                    null
-                                                }
+                                                val longPressJob: Job? = null
 
                                                 while (true) {
                                                     val event = awaitPointerEvent()
@@ -553,14 +548,8 @@ fun LivePetPlaygroundStage(
                                                             val elapsed = change.uptimeMillis - downTime
                                                             if (maxDrag < tapSlopPx && elapsed < 420L) {
                                                                 mascot.endDrag(0f, 0f)
-                                                                val prevTap = lastTapTimes[mascot.instanceKey] ?: 0L
-                                                                if (!mascot.isHeld && change.uptimeMillis - prevTap <= 340L && EmoteRegistry.hasEmotes(mascot.petId)) {
-                                                                    lastTapTimes[mascot.instanceKey] = 0L
-                                                                    launchEmoteFor(mascot, EmoteRegistry.EMOTE_ROYAL_INFERNO_RIDE)
-                                                                } else {
-                                                                    lastTapTimes[mascot.instanceKey] = change.uptimeMillis
-                                                                    activeMenuKey = mascot.instanceKey
-                                                                }
+                                                                lastTapTimes[mascot.instanceKey] = change.uptimeMillis
+                                                                activeMenuKey = mascot.instanceKey
                                                             } else {
                                                                 mascot.endDrag(vel.x, vel.y)
                                                             }

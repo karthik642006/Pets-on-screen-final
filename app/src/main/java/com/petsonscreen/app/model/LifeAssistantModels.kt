@@ -25,6 +25,7 @@ data class TaskItem(
     val deadline: String = "",
     val recurring: String = "None", // None, Daily, Weekly
     val isCompleted: Boolean = false,
+    val completedAt: Long? = null,
     val assignedPetId: Int = 8,
     val timestamp: Long = System.currentTimeMillis()
 )
@@ -64,12 +65,28 @@ data class AlarmReminderItem(
     val date: String = "",
     val recurring: Boolean = false,
     val sound: String = "Chime",
+    val soundType: String = SOUND_TYPE_PRESET,
+    val customSoundPath: String = "",
+    val customSoundName: String = "",
+    val customSoundText: String = "",
     val vibration: Boolean = true,
     val assignedPetId: Int = 8,
     val messageBoardId: String = "",
     val enabled: Boolean = true,
     val timestamp: Long = System.currentTimeMillis()
-)
+) {
+    fun displaySoundLabel(): String = when (soundType) {
+        SOUND_TYPE_AUDIO -> customSoundName.ifBlank { "Custom Audio" }
+        SOUND_TYPE_TTS -> "Word: ${customSoundText.ifBlank { title }}"
+        else -> sound
+    }
+
+    companion object {
+        const val SOUND_TYPE_PRESET = "PRESET"
+        const val SOUND_TYPE_AUDIO = "AUDIO"
+        const val SOUND_TYPE_TTS = "TTS"
+    }
+}
 
 data class ActivityLogEntry(
     val id: String = java.util.UUID.randomUUID().toString(),

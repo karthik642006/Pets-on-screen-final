@@ -1,5 +1,6 @@
 package com.petsonscreen.app.ui.screens
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -37,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -45,7 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,8 +62,10 @@ import com.petsonscreen.app.ui.components.LivePetPlaygroundStage
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.EditorialSerifFamily
 import com.petsonscreen.app.ui.theme.PetColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SplashScreen(
@@ -107,12 +113,27 @@ fun SplashScreen(
                         .background(Color(0xFF010101)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.app_logo_custom),
-                        contentDescription = "Pets On Screen Logo",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    val context = LocalContext.current
+                    val logoBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, context) {
+                        value = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val opts = BitmapFactory.Options().apply {
+                                    inSampleSize = 4
+                                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                                }
+                                BitmapFactory.decodeResource(context.resources, R.drawable.app_logo_custom, opts)
+                                    ?.asImageBitmap()
+                            }.getOrNull()
+                        }
+                    }
+                    logoBitmap?.let { bmp ->
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = "Pets On Screen Logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
 

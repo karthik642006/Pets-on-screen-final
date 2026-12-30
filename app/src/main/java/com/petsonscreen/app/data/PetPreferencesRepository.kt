@@ -74,6 +74,7 @@ class PetPreferencesRepository private constructor(context: Context) {
         val slots = parseSlots(prefs.getString(KEY_SLOTS, null))
         val imported = parseImported(prefs.getString(KEY_IMPORTED, null))
         val conversation = parseConversation(prefs.getString(KEY_CONVERSATION, null))
+        val selectedDisplayPetIds = parseIntList(prefs.getString(KEY_SELECTED_DISPLAY_PETS, null))
         return PetAppPreferences(
             onboarded = prefs.getBoolean(KEY_ONBOARDED, false),
             enabled = prefs.getBoolean(KEY_ENABLED, false),
@@ -94,7 +95,8 @@ class PetPreferencesRepository private constructor(context: Context) {
                 ?.takeIf { code -> PetBrain.SUPPORTED_LOCALES.any { it.code == code } }
                 ?: PetBrain.defaultLanguageForDevice(),
             userName = prefs.getString(KEY_USER_NAME, "").orEmpty(),
-            ringThemeOverride = prefs.getString(KEY_RING_THEME, "AUTO").orEmpty().ifBlank { "AUTO" }
+            ringThemeOverride = prefs.getString(KEY_RING_THEME, "AUTO").orEmpty().ifBlank { "AUTO" },
+            selectedDisplayPetIds = selectedDisplayPetIds
         )
     }
 
@@ -126,7 +128,39 @@ class PetPreferencesRepository private constructor(context: Context) {
     }
 
     fun setNumberOnScreen(count: Int) {
-        prefs.edit().putInt(KEY_NUMBER_ON_SCREEN, count.coerceIn(1, 9)).apply()
+        prefs.edit()
+            .putInt(KEY_NUMBER_ON_SCREEN, count.coerceIn(1, 9))
+            .remove(KEY_SELECTED_DISPLAY_PETS)
+            .apply()
+        reload()
+    }
+
+    fun toggleDisplayPet(petId: Int) {
+        val currentSlots = _state.value.slots
+        if (!currentSlots.contains(petId)) return
+        val currentSelected = _state.value.selectedDisplayPetIds
+            .filter { id -> currentSlots.contains(id) }
+            .distinct()
+        val updated = if (petId in currentSelected) {
+            currentSelected - petId
+        } else {
+            currentSelected + petId
+        }
+        setSelectedDisplayPets(updated)
+    }
+
+    fun setSelectedDisplayPets(petIds: List<Int>) {
+        val currentSlots = _state.value.slots
+        val sanitized = petIds
+            .filter { id -> currentSlots.contains(id) }
+            .distinct()
+        prefs.edit().apply {
+            if (sanitized.isEmpty()) {
+                remove(KEY_SELECTED_DISPLAY_PETS)
+            } else {
+                putString(KEY_SELECTED_DISPLAY_PETS, encodeIntList(sanitized))
+            }
+        }.apply()
         reload()
     }
 
@@ -151,7 +185,19 @@ class PetPreferencesRepository private constructor(context: Context) {
         if (slotIndex !in 0 until 9) return
         val current = _state.value.slots.toMutableList()
         current[slotIndex] = petId
-        prefs.edit().putString(KEY_SLOTS, encodeSlots(current)).apply()
+        val prunedSelected = _state.value.selectedDisplayPetIds
+            .filter { id -> current.contains(id) }
+            .distinct()
+        prefs.edit()
+            .putString(KEY_SLOTS, encodeSlots(current))
+            .apply {
+                if (prunedSelected.isEmpty()) {
+                    remove(KEY_SELECTED_DISPLAY_PETS)
+                } else {
+                    putString(KEY_SELECTED_DISPLAY_PETS, encodeIntList(prunedSelected))
+                }
+            }
+            .apply()
         reload()
     }
 
@@ -167,7 +213,19 @@ class PetPreferencesRepository private constructor(context: Context) {
 
     fun removeFromAllSlots(petId: Int) {
         val current = _state.value.slots.map { if (it == petId) null else it }
-        prefs.edit().putString(KEY_SLOTS, encodeSlots(current)).apply()
+        val prunedSelected = _state.value.selectedDisplayPetIds
+            .filter { id -> id != petId && current.contains(id) }
+            .distinct()
+        prefs.edit()
+            .putString(KEY_SLOTS, encodeSlots(current))
+            .apply {
+                if (prunedSelected.isEmpty()) {
+                    remove(KEY_SELECTED_DISPLAY_PETS)
+                } else {
+                    putString(KEY_SELECTED_DISPLAY_PETS, encodeIntList(prunedSelected))
+                }
+            }
+            .apply()
         reload()
     }
 
@@ -314,9 +372,19 @@ class PetPreferencesRepository private constructor(context: Context) {
         if (petId < 1001) return
         val updatedImported = _state.value.imported.filterNot { it.id == petId }
         val updatedSlots = _state.value.slots.map { if (it == petId) null else it }
+        val prunedSelected = _state.value.selectedDisplayPetIds
+            .filter { id -> id != petId && updatedSlots.contains(id) }
+            .distinct()
         prefs.edit()
             .putString(KEY_IMPORTED, encodeImported(updatedImported))
             .putString(KEY_SLOTS, encodeSlots(updatedSlots))
+            .apply {
+                if (prunedSelected.isEmpty()) {
+                    remove(KEY_SELECTED_DISPLAY_PETS)
+                } else {
+                    putString(KEY_SELECTED_DISPLAY_PETS, encodeIntList(prunedSelected))
+                }
+            }
             .apply()
         File(appContext.filesDir, "pets/data_$petId").deleteRecursively()
         PetSpriteCache.clearPet(petId)
@@ -352,6 +420,15 @@ class PetPreferencesRepository private constructor(context: Context) {
         }
         return arr.toString()
     }
+
+    private fun parseIntList(raw: String?): List<Int> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(',')
+            .mapNotNull { it.trim().toIntOrNull() }
+            .distinct()
+    }
+
+    private fun encodeIntList(items: List<Int>): String = items.distinct().joinToString(",")
 
     private fun parseImported(raw: String?): List<PetItem> {
         if (raw.isNullOrBlank()) return emptyList()
@@ -439,6 +516,7 @@ class PetPreferencesRepository private constructor(context: Context) {
         private const val KEY_BRAIN_LANGUAGE = "petbrain_language"
         private const val KEY_USER_NAME = "petbrain_user_name"
         private const val KEY_RING_THEME = "ring_theme_override"
+        private const val KEY_SELECTED_DISPLAY_PETS = "selected_display_pets"
 
         private val DEFAULT_SLOTS = listOf(1, 3, 5, null, null, null, null, null, null)
         private val SHIME_REGEX = Regex("shime(\\d{1,2})\\.png")

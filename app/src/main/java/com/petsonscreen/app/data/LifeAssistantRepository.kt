@@ -373,6 +373,9 @@ class LifeAssistantRepository private constructor(context: Context) {
                     customSoundPath = o.optString("customSoundPath", ""),
                     customSoundName = o.optString("customSoundName", ""),
                     customSoundText = o.optString("customSoundText", ""),
+                    customSoundStartMs = o.optLong("customSoundStartMs", 0L).coerceAtLeast(0L),
+                    customSoundEndMs = o.optLong("customSoundEndMs", 0L).coerceAtLeast(0L),
+                    customSoundDurationMs = o.optLong("customSoundDurationMs", 0L).coerceAtLeast(0L),
                     vibration = o.optBoolean("vibration", true),
                     assignedPetId = o.optInt("assignedPetId", 8),
                     messageBoardId = o.optString("messageBoardId", ""),
@@ -397,6 +400,9 @@ class LifeAssistantRepository private constructor(context: Context) {
                 put("customSoundPath", a.customSoundPath)
                 put("customSoundName", a.customSoundName)
                 put("customSoundText", a.customSoundText)
+                put("customSoundStartMs", a.customSoundStartMs)
+                put("customSoundEndMs", a.customSoundEndMs)
+                put("customSoundDurationMs", a.customSoundDurationMs)
                 put("vibration", a.vibration)
                 put("assignedPetId", a.assignedPetId)
                 put("messageBoardId", a.messageBoardId)

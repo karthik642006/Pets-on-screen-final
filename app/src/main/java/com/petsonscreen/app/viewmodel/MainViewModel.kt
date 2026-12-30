@@ -323,6 +323,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.setNumberOnScreen(count)
     }
 
+    fun toggleDisplayPet(petId: Int) {
+        repository.toggleDisplayPet(petId)
+    }
+
+    fun clearSelectedDisplayPets() {
+        repository.setSelectedDisplayPets(emptyList())
+    }
+
     fun setSize(size: Float) {
         repository.setSize(size)
     }
@@ -453,6 +461,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val prefs = preferences.value
             val activePetId = targetPetId
+                ?: prefs.resolvedDisplayPetIds()?.firstOrNull()
                 ?: prefs.slots.firstOrNull { it != null }
                 ?: 8
             val activePetName = prefs.findPet(activePetId)?.name ?: "Sheru Bhai"
@@ -671,7 +680,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun dispatchCinematicEmote(emoteId: String, title: String, preferredPetId: Int): ActionOutcome {
         val sheruPetId = 8
-        val sheruActive = preferences.value.slots.contains(sheruPetId)
+        val sheruActive = (preferences.value.resolvedDisplayPetIds()
+            ?: preferences.value.slots.filterNotNull()).contains(sheruPetId)
         val hasDirectEmote = EmoteRegistry.hasEmotes(preferredPetId)
         return when {
             hasDirectEmote -> {

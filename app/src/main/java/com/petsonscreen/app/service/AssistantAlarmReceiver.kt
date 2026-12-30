@@ -24,6 +24,9 @@ class AssistantAlarmReceiver : BroadcastReceiver() {
             customSoundPath = intent.getStringExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_PATH) ?: "",
             customSoundName = intent.getStringExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_NAME) ?: "",
             customSoundText = intent.getStringExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_TEXT) ?: "",
+            customSoundStartMs = intent.getLongExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_START_MS, 0L),
+            customSoundEndMs = intent.getLongExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_END_MS, 0L),
+            customSoundDurationMs = intent.getLongExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_DURATION_MS, 0L),
             vibration = intent.getBooleanExtra(AssistantAlarmScheduler.EXTRA_VIBRATION, true),
             enabled = true
         )

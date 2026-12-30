@@ -196,12 +196,7 @@ class PetOverlayService : Service() {
             }
         )
 
-        ttsEngine = TextToSpeech(applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsEngine?.language = Locale.getDefault()
-                ttsReady = true
-            }
-        }
+        // Defer TextToSpeech IPC binding until actually needed so overlay windows draw immediately
 
         serviceScope.launch(Dispatchers.Default) {
             petBrain = runCatching { PetBrain(applicationContext) }.getOrNull()
@@ -253,6 +248,7 @@ class PetOverlayService : Service() {
                 } else {
                     val rosterChanged = prev.slots != prefs.slots ||
                         prev.numberOnScreen != prefs.numberOnScreen ||
+                        prev.selectedDisplayPetIds != prefs.selectedDisplayPetIds ||
                         prev.petsHidden != prefs.petsHidden ||
                         petViews.isEmpty()
                     if (rosterChanged) {
@@ -428,14 +424,22 @@ class PetOverlayService : Service() {
             return
         }
 
-        val targetCount = minOf(currentPrefs.numberOnScreen, filled.size)
+        val pinned = currentPrefs.resolvedDisplayPetIds()
         val existingIds = petViews.map { it.mascot.petId }
-        if (!forceReshuffle && petViews.size == targetCount && existingIds.all { it in filled }) {
-            return
+        val chosenIds = if (pinned != null) {
+            if (existingIds == pinned) {
+                return
+            }
+            pinned
+        } else {
+            val targetCount = minOf(currentPrefs.numberOnScreen, filled.size)
+            if (!forceReshuffle && petViews.size == targetCount && existingIds.all { it in filled }) {
+                return
+            }
+            filled.shuffled(Random.Default).take(targetCount)
         }
 
         clearOverlayViews()
-        val chosenIds = filled.shuffled(Random.Default).take(targetCount)
         val safe = computeSafeDisplayBounds()
         val spritePx = computeSpriteSizePx(currentPrefs.size, safe)
 
@@ -459,6 +463,7 @@ class PetOverlayService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
+                title = "PetOverlay_$petId"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     fitInsetsTypes = 0
                     isFitInsetsIgnoringVisibility = true
@@ -1178,8 +1183,7 @@ class PetOverlayService : Service() {
     }
 
     private fun speakReply(text: String, localeTag: String = "en-US", petId: Int = 8) {
-        val engine = ttsEngine
-        if (ttsReady && engine != null) {
+        val speakWith: (TextToSpeech) -> Unit = { engine ->
             runCatching {
                 val requested = Locale.forLanguageTag(localeTag)
                 val res = engine.setLanguage(requested)
@@ -1192,6 +1196,21 @@ class PetOverlayService : Service() {
                 engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "overlay_speak_${System.currentTimeMillis()}")
             }
         }
+        val engine = ttsEngine
+        if (engine == null) {
+            runCatching {
+                ttsEngine = TextToSpeech(applicationContext) { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        ttsReady = true
+                        ttsEngine?.let(speakWith)
+                    }
+                }
+            }
+            return
+        }
+        if (ttsReady) {
+            speakWith(engine)
+        }
     }
 
     private fun createOverlayWindowParams(width: Int, height: Int, x: Int, y: Int): WindowManager.LayoutParams {
@@ -1203,6 +1222,7 @@ class PetOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            title = "PetOverlayPanel"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 fitInsetsTypes = 0
                 isFitInsetsIgnoringVisibility = true
@@ -1284,8 +1304,24 @@ class PetOverlayService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val targetPx = maxOf(width, height).coerceAtLeast(1)
-            val bmp = PetSpriteCache.getBitmapFrame(context, mascot.petId, mascot.currentFrameIndex, targetPx)
-            val content = PetSpriteCache.getContentBounds(context, mascot.petId, mascot.currentFrameIndex)
+            val bmp = PetSpriteCache.getBitmapFrameFastOrQueue(
+                context,
+                mascot.petId,
+                mascot.currentFrameIndex,
+                targetPx
+            ) {
+                if (isAttachedToWindow) invalidate()
+            }
+            if (PetSpriteCache.isPlaceholder(bmp)) {
+                return
+            }
+            val content = PetSpriteCache.getContentBoundsFastOrQueue(
+                context,
+                mascot.petId,
+                mascot.currentFrameIndex
+            ) {
+                if (isAttachedToWindow) invalidate()
+            }
             val sx = width.toFloat() / bmp.width.toFloat()
             val sy = height.toFloat() / bmp.height.toFloat()
             val align = mascot.edgeAlign()

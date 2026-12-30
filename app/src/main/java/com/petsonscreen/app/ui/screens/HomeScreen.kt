@@ -1,9 +1,11 @@
 package com.petsonscreen.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,10 +29,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -51,6 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,12 +79,15 @@ private val COUNT_LABELS = listOf(
     "Nine at random"
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     prefs: PetAppPreferences,
     canDrawOverlays: Boolean,
     onToggleEnabled: (Boolean) -> Unit,
     onSelectNumberOnScreen: (Int) -> Unit,
+    onToggleDisplayPet: (Int) -> Unit,
+    onClearSelectedDisplayPets: () -> Unit,
     onTogglePetsHidden: () -> Unit,
     onSlotEmptyClick: (Int) -> Unit,
     onSlotFilledClick: (Int) -> Unit,
@@ -89,10 +98,18 @@ fun HomeScreen(
 
     val filledCount = prefs.filledSlotsCount
     val activeCount = prefs.activeDisplayCount()
-    val subtitleText = if (!prefs.enabled || prefs.petsHidden) {
-        "$filledCount of 9 slots filled · Paused"
-    } else {
-        "$filledCount of 9 slots filled · $activeCount active on screen"
+    val pinnedPetIds = prefs.resolvedDisplayPetIds().orEmpty()
+    val isPinned = pinnedPetIds.isNotEmpty()
+    val pinnedNames = pinnedPetIds.mapNotNull { prefs.findPet(it)?.name }
+    val pinnedNamesSummary = when {
+        pinnedNames.isEmpty() -> ""
+        pinnedNames.size <= 2 -> pinnedNames.joinToString(", ")
+        else -> "${pinnedNames.take(2).joinToString(", ")} +${pinnedNames.size - 2}"
+    }
+    val subtitleText = when {
+        !prefs.enabled || prefs.petsHidden -> "$filledCount of 9 slots filled · Paused"
+        isPinned -> "$filledCount of 9 slots filled · Showing ${pinnedPetIds.size} selected"
+        else -> "$filledCount of 9 slots filled · $activeCount active on screen"
     }
 
     Box(
@@ -220,19 +237,27 @@ fun HomeScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Column {
+                        Column(
+                            modifier = Modifier.weight(1f, fill = false).padding(end = 12.dp)
+                        ) {
                             Text(
                                 text = "Active Companions",
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = COUNT_LABELS[(prefs.numberOnScreen - 1).coerceIn(0, 8)],
-                                style = MaterialTheme.typography.bodyMedium
+                                text = if (isPinned) {
+                                    "Selected: $pinnedNamesSummary"
+                                } else {
+                                    COUNT_LABELS[(prefs.numberOnScreen - 1).coerceIn(0, 8)]
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                     Text(
-                        text = "${prefs.numberOnScreen}",
+                        text = if (isPinned) "${pinnedPetIds.size}" else "${prefs.numberOnScreen}",
                         style = TabularNumberStyle.copy(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -308,6 +333,46 @@ fun HomeScreen(
                 )
             }
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = if (isPinned) 48.dp else 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (isPinned) {
+                        "Showing: $pinnedNamesSummary"
+                    } else {
+                        "Tap a pet to show on screen · Hold for details"
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = if (isPinned) PetColors.GoldInk else PetColors.SecondaryMuted,
+                        fontWeight = if (isPinned) FontWeight.Medium else FontWeight.Normal
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                if (isPinned) {
+                    PetTextButton(
+                        onClick = onClearSelectedDisplayPets,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("roster_reset_random_button")
+                    ) {
+                        Text(
+                            text = "Random",
+                            fontFamily = CleanSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = PetColors.ObsidianInk
+                        )
+                    }
+                }
+            }
+
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -321,45 +386,93 @@ fun HomeScreen(
                             val slotIdx = row * 3 + col
                             val petId = prefs.slots.getOrNull(slotIdx)
                             val pet = prefs.findPet(petId)
+                            val isSelectedForScreen = pet != null && pet.id in pinnedPetIds
                             val slotNumber = String.format("%02d", slotIdx + 1)
+
+                            val cardBg = if (isSelectedForScreen) {
+                                PetColors.ChampagneTint
+                            } else {
+                                PetColors.CardSurface
+                            }
+                            val cardBorderColor = when {
+                                isSelectedForScreen -> PetColors.ChampagneGold
+                                pet != null && !isPinned -> PetColors.ChampagneBorder
+                                else -> PetColors.HairlineBorder
+                            }
+                            val cardBorderWidth = if (isSelectedForScreen) 2.dp else 1.dp
+
+                            val slotDescription = when {
+                                pet == null -> "Empty slot $slotNumber. Tap to assign a companion."
+                                isSelectedForScreen -> "${pet.name}, selected to display on screen. Tap to deselect or hold for details."
+                                else -> "${pet.name}, not selected. Tap to display on screen or hold for details."
+                            }
 
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
-                                color = PetColors.CardSurface,
+                                color = cardBg,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .aspectRatio(0.88f)
+                                    .aspectRatio(0.84f)
                                     .clip(RoundedCornerShape(18.dp))
                                     .border(
-                                        width = 1.dp,
-                                        color = if (pet != null) PetColors.ChampagneBorder else PetColors.HairlineBorder,
+                                        width = cardBorderWidth,
+                                        color = cardBorderColor,
                                         shape = RoundedCornerShape(18.dp)
                                     )
-                                    .clickable {
-                                        if (pet != null) {
-                                            onSlotFilledClick(pet.id)
-                                        } else {
-                                            onSlotEmptyClick(slotIdx)
+                                    .semantics { contentDescription = slotDescription }
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (pet != null) {
+                                                onToggleDisplayPet(pet.id)
+                                            } else {
+                                                onSlotEmptyClick(slotIdx)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (pet != null) {
+                                                onSlotFilledClick(pet.id)
+                                            }
                                         }
-                                    }
+                                    )
                                     .testTag("roster_slot_${slotIdx + 1}")
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(10.dp)
+                                        .padding(horizontal = 8.dp, vertical = 9.dp)
                                 ) {
                                     Text(
                                         text = slotNumber,
                                         style = TabularNumberStyle.copy(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = if (pet != null) PetColors.ChampagneGold else PetColors.SubtleNumbers
+                                            color = when {
+                                                isSelectedForScreen -> PetColors.GoldInk
+                                                pet != null -> PetColors.ChampagneGold
+                                                else -> PetColors.SubtleNumbers
+                                            }
                                         ),
                                         modifier = Modifier.align(Alignment.TopStart)
                                     )
 
                                     if (pet != null) {
+                                        Icon(
+                                            imageVector = if (isSelectedForScreen) {
+                                                Icons.Filled.CheckCircle
+                                            } else {
+                                                Icons.Outlined.RadioButtonUnchecked
+                                            },
+                                            contentDescription = null,
+                                            tint = if (isSelectedForScreen) {
+                                                PetColors.ChampagneGold
+                                            } else {
+                                                PetColors.SubtleNumbers
+                                            },
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .align(Alignment.TopEnd)
+                                        )
+
                                         Column(
                                             modifier = Modifier.fillMaxSize(),
                                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -367,24 +480,36 @@ fun HomeScreen(
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(62.dp)
+                                                    .size(56.dp)
                                                     .clip(RoundedCornerShape(12.dp))
-                                                    .background(PetColors.StageBackground),
+                                                    .background(
+                                                        if (isSelectedForScreen) PetColors.CardSurface else PetColors.StageBackground
+                                                    ),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 PetSpriteFrame(
                                                     petId = pet.id,
                                                     frameIndex = 0,
                                                     facingRight = false,
-                                                    modifier = Modifier.size(52.dp)
+                                                    modifier = Modifier.size(48.dp)
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Spacer(modifier = Modifier.height(5.dp))
                                             Text(
                                                 text = pet.name,
                                                 style = MaterialTheme.typography.labelMedium.copy(
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = PetColors.ObsidianInk
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (isSelectedForScreen) "On screen" else "Tap to show",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 10.sp,
+                                                    fontWeight = if (isSelectedForScreen) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (isSelectedForScreen) PetColors.GoldInk else PetColors.SecondaryMuted
                                                 ),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -438,7 +563,7 @@ fun HomeScreen(
                 ) {
                     COUNT_LABELS.forEachIndexed { idx, label ->
                         val count = idx + 1
-                        val selected = prefs.numberOnScreen == count
+                        val selected = !isPinned && prefs.numberOnScreen == count
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

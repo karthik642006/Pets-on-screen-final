@@ -127,7 +127,8 @@ data class PetAppPreferences(
     val surveyAnswer: String? = null,
     val petBrainLanguage: String = "en",
     val userName: String = "",
-    val ringThemeOverride: String = "AUTO"
+    val ringThemeOverride: String = "AUTO",
+    val selectedDisplayPetIds: List<Int> = emptyList()
 ) {
     val allPets: List<PetItem>
         get() = BuiltInPets.list + imported
@@ -140,7 +141,16 @@ data class PetAppPreferences(
     val filledSlotsCount: Int
         get() = slots.count { it != null }
 
+    fun resolvedDisplayPetIds(): List<Int>? {
+        val valid = selectedDisplayPetIds
+            .filter { id -> slots.contains(id) }
+            .distinct()
+        return valid.takeIf { it.isNotEmpty() }
+    }
+
     fun activeDisplayCount(): Int {
+        val pinned = resolvedDisplayPetIds()
+        if (pinned != null) return pinned.size
         val filled = slots.filterNotNull()
         if (filled.isEmpty()) return 0
         return minOf(numberOnScreen, filled.size)

@@ -18,6 +18,9 @@ object AssistantAlarmScheduler {
     const val EXTRA_CUSTOM_SOUND_PATH = "extra_custom_sound_path"
     const val EXTRA_CUSTOM_SOUND_NAME = "extra_custom_sound_name"
     const val EXTRA_CUSTOM_SOUND_TEXT = "extra_custom_sound_text"
+    const val EXTRA_CUSTOM_SOUND_START_MS = "extra_custom_sound_start_ms"
+    const val EXTRA_CUSTOM_SOUND_END_MS = "extra_custom_sound_end_ms"
+    const val EXTRA_CUSTOM_SOUND_DURATION_MS = "extra_custom_sound_duration_ms"
     const val EXTRA_VIBRATION = "extra_vibration"
 
     fun scheduleAlarm(context: Context, alarm: AlarmReminderItem) {
@@ -41,6 +44,9 @@ object AssistantAlarmScheduler {
             putExtra(EXTRA_CUSTOM_SOUND_PATH, alarm.customSoundPath)
             putExtra(EXTRA_CUSTOM_SOUND_NAME, alarm.customSoundName)
             putExtra(EXTRA_CUSTOM_SOUND_TEXT, alarm.customSoundText)
+            putExtra(EXTRA_CUSTOM_SOUND_START_MS, alarm.customSoundStartMs)
+            putExtra(EXTRA_CUSTOM_SOUND_END_MS, alarm.customSoundEndMs)
+            putExtra(EXTRA_CUSTOM_SOUND_DURATION_MS, alarm.customSoundDurationMs)
             putExtra(EXTRA_VIBRATION, alarm.vibration)
         }
         val pendingIntent = PendingIntent.getBroadcast(
@@ -124,6 +130,9 @@ object AssistantAlarmScheduler {
             putExtra(EXTRA_CUSTOM_SOUND_PATH, alarm.customSoundPath)
             putExtra(EXTRA_CUSTOM_SOUND_NAME, alarm.customSoundName)
             putExtra(EXTRA_CUSTOM_SOUND_TEXT, alarm.customSoundText)
+            putExtra(EXTRA_CUSTOM_SOUND_START_MS, alarm.customSoundStartMs)
+            putExtra(EXTRA_CUSTOM_SOUND_END_MS, alarm.customSoundEndMs)
+            putExtra(EXTRA_CUSTOM_SOUND_DURATION_MS, alarm.customSoundDurationMs)
             putExtra(EXTRA_VIBRATION, alarm.vibration)
         }
         return PendingIntent.getBroadcast(

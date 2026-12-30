@@ -216,20 +216,7 @@ private fun PetsOnScreenApp(
         }
     }
 
-    LaunchedEffect(context) {
-        // Let the first frame finish SurfaceSyncGroup before binding the TTS IPC service
-        kotlinx.coroutines.delay(1500L)
-        if (ttsEngine == null) {
-            runCatching {
-                val engine = TextToSpeech(context.applicationContext) { status ->
-                    if (status == TextToSpeech.SUCCESS) {
-                        ttsReady = true
-                    }
-                }
-                ttsEngine = engine
-            }
-        }
-    }
+    // TextToSpeech engine initializes lazily on the first spoken reply to avoid stalling startup frames
 
     LaunchedEffect(ttsReady) {
         viewModel.ttsSpeechEvents.collect { utterance ->
@@ -412,6 +399,8 @@ private fun PetsOnScreenApp(
                                 viewModel.setPetsEnabled(enable)
                             },
                             onSelectNumberOnScreen = viewModel::setNumberOnScreen,
+                            onToggleDisplayPet = viewModel::toggleDisplayPet,
+                            onClearSelectedDisplayPets = viewModel::clearSelectedDisplayPets,
                             onTogglePetsHidden = viewModel::togglePetsHidden,
                             onSlotEmptyClick = { slotIndex ->
                                 viewModel.beginSlotSelection(slotIndex)
@@ -576,10 +565,26 @@ private fun PetsOnScreenApp(
 private fun rememberInAppActivePetIds(prefs: PetAppPreferences): List<Int> {
     var activeIds by remember { mutableStateOf<List<Int>>(emptyList()) }
     val filled = prefs.slots.filterNotNull()
+    val pinned = prefs.resolvedDisplayPetIds()
     val targetCount = minOf(prefs.numberOnScreen, filled.size)
 
-    LaunchedEffect(prefs.enabled, prefs.petsHidden, prefs.slots, prefs.numberOnScreen, prefs.timeChange) {
-        if (!prefs.enabled || prefs.petsHidden || targetCount == 0) {
+    LaunchedEffect(
+        prefs.enabled,
+        prefs.petsHidden,
+        prefs.slots,
+        prefs.selectedDisplayPetIds,
+        prefs.numberOnScreen,
+        prefs.timeChange
+    ) {
+        if (!prefs.enabled || prefs.petsHidden || filled.isEmpty()) {
+            activeIds = emptyList()
+            return@LaunchedEffect
+        }
+        if (pinned != null) {
+            activeIds = pinned
+            return@LaunchedEffect
+        }
+        if (targetCount == 0) {
             activeIds = emptyList()
             return@LaunchedEffect
         }

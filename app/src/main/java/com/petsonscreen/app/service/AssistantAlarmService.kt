@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.petsonscreen.app.MainActivity
 import com.petsonscreen.app.model.AlarmReminderItem
+import com.petsonscreen.app.model.AlarmSoundTrimHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,6 +49,9 @@ data class ActiveRingingAlarm(
     val customSoundPath: String,
     val customSoundName: String,
     val customSoundText: String,
+    val customSoundStartMs: Long = 0L,
+    val customSoundEndMs: Long = 0L,
+    val customSoundDurationMs: Long = 0L,
     val soundPreset: String,
     val vibration: Boolean
 )
@@ -56,6 +60,7 @@ class AssistantAlarmService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaPlayer: MediaPlayer? = null
+    private var audioTrimLoopJob: Job? = null
     private var ttsEngine: TextToSpeech? = null
     private var ttsLoopJob: Job? = null
     private var toneLoopJob: Job? = null
@@ -105,10 +110,28 @@ class AssistantAlarmService : Service() {
         val customSoundPath = intent.getStringExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_PATH) ?: ""
         val customSoundName = intent.getStringExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_NAME) ?: ""
         val customSoundText = intent.getStringExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_TEXT) ?: ""
+        val customSoundStartMs = intent.getLongExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_START_MS, 0L)
+            .coerceAtLeast(0L)
+        val customSoundEndMs = intent.getLongExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_END_MS, 0L)
+            .coerceAtLeast(0L)
+        val customSoundDurationMs = intent.getLongExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_DURATION_MS, 0L)
+            .coerceAtLeast(0L)
         val vibration = intent.getBooleanExtra(AssistantAlarmScheduler.EXTRA_VIBRATION, true)
 
         val soundLabel = when (soundType) {
-            AlarmReminderItem.SOUND_TYPE_AUDIO -> customSoundName.ifBlank { "Custom Audio" }
+            AlarmReminderItem.SOUND_TYPE_AUDIO -> {
+                val base = customSoundName.ifBlank { "Custom Audio" }
+                if (AlarmSoundTrimHelper.isTrimmed(customSoundDurationMs, customSoundStartMs, customSoundEndMs)) {
+                    val range = AlarmSoundTrimHelper.formatRangeLabel(
+                        durationMs = if (customSoundDurationMs > 0L) customSoundDurationMs else customSoundEndMs,
+                        startMs = customSoundStartMs,
+                        endMs = customSoundEndMs
+                    )
+                    "$base ($range)"
+                } else {
+                    base
+                }
+            }
             AlarmReminderItem.SOUND_TYPE_TTS -> "Speaking: ${customSoundText.ifBlank { title }}"
             else -> soundPreset
         }
@@ -122,6 +145,9 @@ class AssistantAlarmService : Service() {
             customSoundPath = customSoundPath,
             customSoundName = customSoundName,
             customSoundText = customSoundText,
+            customSoundStartMs = customSoundStartMs,
+            customSoundEndMs = customSoundEndMs,
+            customSoundDurationMs = customSoundDurationMs,
             soundPreset = soundPreset,
             vibration = vibration
         )
@@ -137,7 +163,12 @@ class AssistantAlarmService : Service() {
         startForeground(NOTIFICATION_ID, buildOngoingNotification(alarm))
 
         when (alarm.soundType) {
-            AlarmReminderItem.SOUND_TYPE_AUDIO -> startCustomAudioLoop(alarm.customSoundPath)
+            AlarmReminderItem.SOUND_TYPE_AUDIO -> startCustomAudioLoop(
+                filePath = alarm.customSoundPath,
+                startMs = alarm.customSoundStartMs,
+                endMs = alarm.customSoundEndMs,
+                durationMs = alarm.customSoundDurationMs
+            )
             AlarmReminderItem.SOUND_TYPE_TTS -> {
                 val phrase = alarm.customSoundText.trim().ifBlank { alarm.title }
                 startTtsWordLoop(phrase)
@@ -150,23 +181,74 @@ class AssistantAlarmService : Service() {
         }
     }
 
-    private fun startCustomAudioLoop(filePath: String) {
+    private fun startCustomAudioLoop(
+        filePath: String,
+        startMs: Long,
+        endMs: Long,
+        durationMs: Long
+    ) {
         val file = File(filePath)
         if (!file.exists() || file.length() == 0L) {
             startDefaultRingtoneLoop()
             return
         }
         val started = runCatching {
+            var isSeekingBack = false
             val player = MediaPlayer().apply {
                 setAudioAttributes(alarmAudioAttributes())
                 setDataSource(file.absolutePath)
-                isLooping = true
                 setOnErrorListener { _, _, _ ->
                     startDefaultRingtoneLoop()
                     true
                 }
                 prepare()
-                start()
+            }
+            val measuredDuration = player.duration.toLong().coerceAtLeast(0L)
+            val totalDuration = if (measuredDuration > 0L) measuredDuration else durationMs
+            val range = AlarmSoundTrimHelper.normalizeRange(
+                durationMs = totalDuration,
+                startMs = startMs,
+                endMs = endMs
+            )
+
+            if (!range.isTrimmed) {
+                player.isLooping = true
+                player.start()
+            } else {
+                player.isLooping = false
+                player.setOnSeekCompleteListener {
+                    isSeekingBack = false
+                    runCatching {
+                        if (mediaPlayer === player && !player.isPlaying) {
+                            player.start()
+                        }
+                    }
+                }
+                player.setOnCompletionListener {
+                    if (mediaPlayer === player && currentAlarm != null) {
+                        isSeekingBack = true
+                        seekPlayerCompat(player, range.startMs)
+                    }
+                }
+                if (range.startMs > 0L) {
+                    isSeekingBack = true
+                    seekPlayerCompat(player, range.startMs)
+                }
+                player.start()
+
+                audioTrimLoopJob?.cancel()
+                audioTrimLoopJob = serviceScope.launch {
+                    while (isActive && mediaPlayer === player && currentAlarm != null) {
+                        if (!isSeekingBack) {
+                            val pos = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
+                            if (pos >= range.endMs) {
+                                isSeekingBack = true
+                                seekPlayerCompat(player, range.startMs)
+                            }
+                        }
+                        delay(80L)
+                    }
+                }
             }
             mediaPlayer = player
             true
@@ -174,6 +256,17 @@ class AssistantAlarmService : Service() {
 
         if (!started) {
             startDefaultRingtoneLoop()
+        }
+    }
+
+    private fun seekPlayerCompat(player: MediaPlayer, positionMs: Long) {
+        val safeMs = positionMs.coerceAtLeast(0L)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                player.seekTo(safeMs, MediaPlayer.SEEK_CLOSEST)
+            } else {
+                player.seekTo(safeMs.toInt())
+            }
         }
     }
 
@@ -381,6 +474,8 @@ class AssistantAlarmService : Service() {
     }
 
     private fun stopMediaAndTone() {
+        audioTrimLoopJob?.cancel()
+        audioTrimLoopJob = null
         toneLoopJob?.cancel()
         toneLoopJob = null
         runCatching { toneGenerator?.release() }
@@ -454,6 +549,9 @@ class AssistantAlarmService : Service() {
                 putExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_PATH, alarm.customSoundPath)
                 putExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_NAME, alarm.customSoundName)
                 putExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_TEXT, alarm.customSoundText)
+                putExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_START_MS, alarm.customSoundStartMs)
+                putExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_END_MS, alarm.customSoundEndMs)
+                putExtra(AssistantAlarmScheduler.EXTRA_CUSTOM_SOUND_DURATION_MS, alarm.customSoundDurationMs)
                 putExtra(AssistantAlarmScheduler.EXTRA_VIBRATION, alarm.vibration)
             }
             runCatching {

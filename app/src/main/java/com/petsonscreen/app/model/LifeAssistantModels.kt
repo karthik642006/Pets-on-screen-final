@@ -69,6 +69,9 @@ data class AlarmReminderItem(
     val customSoundPath: String = "",
     val customSoundName: String = "",
     val customSoundText: String = "",
+    val customSoundStartMs: Long = 0L,
+    val customSoundEndMs: Long = 0L,
+    val customSoundDurationMs: Long = 0L,
     val vibration: Boolean = true,
     val assignedPetId: Int = 8,
     val messageBoardId: String = "",
@@ -76,7 +79,19 @@ data class AlarmReminderItem(
     val timestamp: Long = System.currentTimeMillis()
 ) {
     fun displaySoundLabel(): String = when (soundType) {
-        SOUND_TYPE_AUDIO -> customSoundName.ifBlank { "Custom Audio" }
+        SOUND_TYPE_AUDIO -> {
+            val base = customSoundName.ifBlank { "Custom Audio" }
+            if (AlarmSoundTrimHelper.isTrimmed(customSoundDurationMs, customSoundStartMs, customSoundEndMs)) {
+                val range = AlarmSoundTrimHelper.formatRangeLabel(
+                    durationMs = if (customSoundDurationMs > 0L) customSoundDurationMs else customSoundEndMs,
+                    startMs = customSoundStartMs,
+                    endMs = customSoundEndMs
+                )
+                "$base ($range)"
+            } else {
+                base
+            }
+        }
         SOUND_TYPE_TTS -> "Word: ${customSoundText.ifBlank { title }}"
         else -> sound
     }

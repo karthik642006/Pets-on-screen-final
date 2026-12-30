@@ -2,8 +2,10 @@ package com.petsonscreen.app.ui.components
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.os.Build
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +73,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -90,11 +94,15 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.petsonscreen.app.data.AlarmSoundStorage
 import com.petsonscreen.app.model.AlarmReminderItem
+import com.petsonscreen.app.model.AlarmSoundTrimHelper
 import com.petsonscreen.app.model.AlarmTimeHelper
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.PetColors
 import com.petsonscreen.app.ui.theme.TabularNumberStyle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -218,7 +226,11 @@ fun RealTimeAlarmPickerDialog(
     var customSoundPath by remember { mutableStateOf("") }
     var customSoundName by remember { mutableStateOf("") }
     var customSoundText by remember { mutableStateOf("") }
+    var customSoundDurationMs by remember { mutableLongStateOf(0L) }
+    var customSoundStartMs by remember { mutableLongStateOf(0L) }
+    var customSoundEndMs by remember { mutableLongStateOf(0L) }
     var isCopyingAudio by remember { mutableStateOf(false) }
+    var isExtractingVideo by remember { mutableStateOf(false) }
     var audioError by remember { mutableStateOf<String?>(null) }
 
     var useClockDial by remember { mutableStateOf(true) }
@@ -228,19 +240,36 @@ fun RealTimeAlarmPickerDialog(
 
     // Local preview playback (cleaned up on dispose)
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var previewLoopJob by remember { mutableStateOf<Job?>(null) }
     var previewTts by remember { mutableStateOf<TextToSpeech?>(null) }
     var isPreviewing by remember { mutableStateOf(false) }
+    var previewPositionMs by remember { mutableLongStateOf(0L) }
+
+    fun seekPreviewCompat(mp: MediaPlayer, positionMs: Long) {
+        val safe = positionMs.coerceAtLeast(0L)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                mp.seekTo(safe, MediaPlayer.SEEK_CLOSEST)
+            } else {
+                mp.seekTo(safe.toInt())
+            }
+        }
+    }
 
     fun stopPreview() {
+        previewLoopJob?.cancel()
+        previewLoopJob = null
         runCatching { previewPlayer?.stop() }
         runCatching { previewPlayer?.release() }
         previewPlayer = null
         runCatching { previewTts?.stop() }
         isPreviewing = false
+        previewPositionMs = customSoundStartMs
     }
 
     DisposableEffect(Unit) {
         onDispose {
+            previewLoopJob?.cancel()
             runCatching { previewPlayer?.stop() }
             runCatching { previewPlayer?.release() }
             runCatching {
@@ -250,10 +279,12 @@ fun RealTimeAlarmPickerDialog(
         }
     }
 
-    fun previewCustomAudio(path: String) {
+    fun previewCustomAudio(path: String, startMs: Long, endMs: Long, durationMs: Long) {
         stopPreview()
         if (path.isBlank()) return
+        audioError = null
         val started = runCatching {
+            var seeking = false
             val mp = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -262,14 +293,62 @@ fun RealTimeAlarmPickerDialog(
                         .build()
                 )
                 setDataSource(path)
-                setOnCompletionListener {
+                prepare()
+            }
+            val measured = mp.duration.toLong().coerceAtLeast(0L)
+            val totalDuration = if (measured > 0L) measured else durationMs
+            if (customSoundDurationMs <= 0L && measured > 0L) {
+                customSoundDurationMs = measured
+                customSoundEndMs = measured
+            }
+            val range = AlarmSoundTrimHelper.normalizeRange(
+                durationMs = totalDuration,
+                startMs = startMs,
+                endMs = endMs
+            )
+
+            mp.isLooping = !range.isTrimmed
+            mp.setOnSeekCompleteListener {
+                seeking = false
+                runCatching {
+                    if (previewPlayer === mp && !mp.isPlaying) {
+                        mp.start()
+                    }
+                }
+            }
+            mp.setOnCompletionListener {
+                if (previewPlayer === mp && range.isTrimmed) {
+                    seeking = true
+                    previewPositionMs = range.startMs
+                    seekPreviewCompat(mp, range.startMs)
+                } else {
                     stopPreview()
                 }
-                prepare()
-                start()
             }
+            if (range.startMs > 0L) {
+                seeking = true
+                seekPreviewCompat(mp, range.startMs)
+            }
+            mp.start()
+
             previewPlayer = mp
+            previewPositionMs = range.startMs
             isPreviewing = true
+
+            previewLoopJob = scope.launch {
+                while (isActive && previewPlayer === mp) {
+                    if (!seeking) {
+                        val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(range.startMs)
+                        previewPositionMs = pos
+                        if (range.isTrimmed && pos >= range.endMs) {
+                            seeking = true
+                            previewPositionMs = range.startMs
+                            seekPreviewCompat(mp, range.startMs)
+                        }
+                    }
+                    delay(80L)
+                }
+            }
             true
         }.getOrDefault(false)
         if (!started) {
@@ -318,8 +397,10 @@ fun RealTimeAlarmPickerDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        stopPreview()
         audioError = null
         isCopyingAudio = true
+        isExtractingVideo = false
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 AlarmSoundStorage.copyAudioToAppStorage(context, uri)
@@ -328,9 +409,42 @@ fun RealTimeAlarmPickerDialog(
             result.onSuccess { saved ->
                 customSoundPath = saved.absolutePath
                 customSoundName = saved.displayName
+                customSoundDurationMs = saved.durationMs
+                customSoundStartMs = 0L
+                customSoundEndMs = saved.durationMs
+                previewPositionMs = 0L
                 soundType = AlarmReminderItem.SOUND_TYPE_AUDIO
             }.onFailure { err ->
                 audioError = err.message ?: context.getString(R.string.assistant_audio_upload_error)
+            }
+        }
+    }
+
+    // Zero-permission Android Photo Picker for videos & albums
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        stopPreview()
+        audioError = null
+        isCopyingAudio = true
+        isExtractingVideo = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                AlarmSoundStorage.extractAudioFromVideo(context, uri)
+            }
+            isCopyingAudio = false
+            isExtractingVideo = false
+            result.onSuccess { saved ->
+                customSoundPath = saved.absolutePath
+                customSoundName = saved.displayName
+                customSoundDurationMs = saved.durationMs
+                customSoundStartMs = 0L
+                customSoundEndMs = saved.durationMs
+                previewPositionMs = 0L
+                soundType = AlarmReminderItem.SOUND_TYPE_AUDIO
+            }.onFailure { err ->
+                audioError = err.message ?: context.getString(R.string.assistant_video_upload_error)
             }
         }
     }
@@ -800,86 +914,139 @@ fun RealTimeAlarmPickerDialog(
                             }
 
                             AlarmReminderItem.SOUND_TYPE_AUDIO -> {
-                                OutlinedButton(
-                                    onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
-                                    enabled = !isCopyingAudio,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, PetColors.ChampagneGold),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = PetColors.ChampagneTint,
-                                        contentColor = PetColors.ObsidianInk
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .testTag("alarm_upload_music_button")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    if (isCopyingAudio) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = PetColors.ObsidianInk
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Filled.UploadFile,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
+                                    OutlinedButton(
+                                        onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                                        enabled = !isCopyingAudio,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, PetColors.ChampagneGold),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = PetColors.ChampagneTint,
+                                            contentColor = PetColors.ObsidianInk
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("alarm_upload_music_button")
+                                    ) {
+                                        if (isCopyingAudio && !isExtractingVideo) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = PetColors.ObsidianInk
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Filled.UploadFile,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (customSoundName.isBlank()) {
+                                                stringResource(R.string.assistant_upload_music_action)
+                                            } else {
+                                                stringResource(R.string.assistant_replace_music_action)
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (customSoundName.isBlank()) {
-                                            stringResource(R.string.assistant_upload_music_action)
-                                        } else {
-                                            stringResource(R.string.assistant_replace_music_action)
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            videoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                            )
                                         },
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        softWrap = false
+                                        enabled = !isCopyingAudio,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, PetColors.ObsidianInk),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = PetColors.CardSurface,
+                                            contentColor = PetColors.ObsidianInk
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("alarm_upload_video_button")
+                                    ) {
+                                        if (isExtractingVideo) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = PetColors.ObsidianInk
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Filled.VideoLibrary,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.assistant_upload_video_action),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                if (isExtractingVideo) {
+                                    Text(
+                                        text = stringResource(R.string.assistant_video_extracting_label),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = PetColors.GoldInk,
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
 
                                 if (customSoundName.isNotBlank()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(PetColors.CardSurface)
-                                            .border(1.dp, PetColors.HairlineBorder, RoundedCornerShape(12.dp))
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AudioFile,
-                                            contentDescription = null,
-                                            tint = PetColors.ChampagneGold,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Text(
-                                            text = customSoundName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = PetColors.ObsidianInk,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        IconButton(
-                                            onClick = {
-                                                if (isPreviewing) stopPreview() else previewCustomAudio(customSoundPath)
-                                            },
-                                            modifier = Modifier.testTag("alarm_preview_audio_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isPreviewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                                                contentDescription = stringResource(R.string.assistant_preview_sound_desc),
-                                                tint = PetColors.ObsidianInk
-                                            )
+                                    AlarmAudioTrimmerCard(
+                                        displayName = customSoundName,
+                                        durationMs = customSoundDurationMs,
+                                        startMs = customSoundStartMs,
+                                        endMs = customSoundEndMs,
+                                        isPreviewing = isPreviewing,
+                                        previewPositionMs = previewPositionMs,
+                                        onRangeChange = { newStart, newEnd ->
+                                            if (isPreviewing) stopPreview()
+                                            customSoundStartMs = newStart
+                                            customSoundEndMs = newEnd
+                                            previewPositionMs = newStart
+                                        },
+                                        onResetFullSong = {
+                                            if (isPreviewing) stopPreview()
+                                            customSoundStartMs = 0L
+                                            customSoundEndMs = customSoundDurationMs
+                                            previewPositionMs = 0L
+                                        },
+                                        onTogglePreview = {
+                                            if (isPreviewing) {
+                                                stopPreview()
+                                            } else {
+                                                previewCustomAudio(
+                                                    path = customSoundPath,
+                                                    startMs = customSoundStartMs,
+                                                    endMs = customSoundEndMs,
+                                                    durationMs = customSoundDurationMs
+                                                )
+                                            }
                                         }
-                                    }
+                                    )
                                 }
 
                                 if (audioError != null) {
@@ -1046,6 +1213,16 @@ fun RealTimeAlarmPickerDialog(
                                     "Pet Alarm"
                                 }
                             }
+                            val isAudioMode = soundType == AlarmReminderItem.SOUND_TYPE_AUDIO
+                            val normalizedRange = if (isAudioMode && customSoundDurationMs > 0L) {
+                                AlarmSoundTrimHelper.normalizeRange(
+                                    durationMs = customSoundDurationMs,
+                                    startMs = customSoundStartMs,
+                                    endMs = customSoundEndMs
+                                )
+                            } else {
+                                null
+                            }
                             onSave(
                                 AlarmReminderItem(
                                     title = finalTitle,
@@ -1054,9 +1231,12 @@ fun RealTimeAlarmPickerDialog(
                                     recurring = recurring,
                                     sound = selectedPreset,
                                     soundType = soundType,
-                                    customSoundPath = if (soundType == AlarmReminderItem.SOUND_TYPE_AUDIO) customSoundPath else "",
-                                    customSoundName = if (soundType == AlarmReminderItem.SOUND_TYPE_AUDIO) customSoundName else "",
+                                    customSoundPath = if (isAudioMode) customSoundPath else "",
+                                    customSoundName = if (isAudioMode) customSoundName else "",
                                     customSoundText = if (soundType == AlarmReminderItem.SOUND_TYPE_TTS) customSoundText.trim() else "",
+                                    customSoundStartMs = if (isAudioMode && normalizedRange?.isTrimmed == true) normalizedRange.startMs else 0L,
+                                    customSoundEndMs = if (isAudioMode && normalizedRange?.isTrimmed == true) normalizedRange.endMs else 0L,
+                                    customSoundDurationMs = if (isAudioMode) customSoundDurationMs else 0L,
                                     vibration = vibration,
                                     enabled = true
                                 )

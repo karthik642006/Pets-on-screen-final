@@ -8,11 +8,15 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 data class SpriteContentBounds(
@@ -46,6 +50,50 @@ object PetSpriteCache {
             (value.width * value.height * 4).coerceAtLeast(1)
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val inFlightWaiters = ConcurrentHashMap<String, CopyOnWriteArrayList<() -> Unit>>()
+    private val placeholderBitmap: Bitmap by lazy {
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+    }
+    private val placeholderImageBitmap: ImageBitmap by lazy {
+        placeholderBitmap.asImageBitmap()
+    }
+    private val scaleExecutor = Executors.newFixedThreadPool(2) { runnable ->
+        Thread(runnable, "pet-sprite-scaler").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY + 1
+        }
+    }
+
+    fun isPlaceholder(bmp: Bitmap): Boolean = bmp === placeholderBitmap
+
+    private fun enqueueAsync(taskKey: String, onReady: () -> Unit, work: () -> Unit) {
+        val existing = inFlightWaiters[taskKey]
+        if (existing != null) {
+            existing.add(onReady)
+            return
+        }
+        val waiters = CopyOnWriteArrayList<() -> Unit>()
+        waiters.add(onReady)
+        val raced = inFlightWaiters.putIfAbsent(taskKey, waiters)
+        if (raced != null) {
+            raced.add(onReady)
+            return
+        }
+        scaleExecutor.execute {
+            try {
+                work()
+            } finally {
+                val toNotify = inFlightWaiters.remove(taskKey)
+                if (toNotify != null && toNotify.isNotEmpty()) {
+                    mainHandler.post {
+                        toNotify.forEach { cb -> cb() }
+                    }
+                }
+            }
+        }
+    }
+
     fun trimMemory() {
         composeCache.evictAll()
         scaledBitmapCache.trimToSize(MAX_SCALED_CACHE_BYTES / 2)
@@ -74,6 +122,28 @@ object PetSpriteCache {
         return contentBoundsCache.getOrPut(key) {
             computeContentBounds(getRawBitmap(context, petId, idx))
         }
+    }
+
+    /**
+     * Returns cached content bounds immediately without blocking the main thread,
+     * or returns FULL and computes bounds asynchronously on the background pool.
+     */
+    fun getContentBoundsFastOrQueue(
+        context: Context,
+        petId: Int,
+        frameIndex: Int,
+        onReady: () -> Unit
+    ): SpriteContentBounds {
+        val idx = frameIndex.coerceIn(0, 45)
+        val key = "${petId}_$idx"
+        contentBoundsCache[key]?.let { return it }
+        val appCtx = context.applicationContext
+        enqueueAsync("cb_$key", onReady) {
+            if (!contentBoundsCache.containsKey(key)) {
+                contentBoundsCache[key] = computeContentBounds(getRawBitmap(appCtx, petId, idx))
+            }
+        }
+        return SpriteContentBounds.FULL
     }
 
     fun getComposeFrame(
@@ -120,6 +190,111 @@ object PetSpriteCache {
             scaledBitmapCache.put(key, processed)
         }
         return processed
+    }
+
+    /**
+     * Returns an already-cached scaled Compose ImageBitmap immediately without blocking
+     * the main thread. On a cache miss, returns an already-decoded raw frame (or a tiny
+     * transparent placeholder if cold) while decoding, computing bounds, and scaling
+     * on a background thread.
+     */
+    fun getComposeFrameFastOrQueue(
+        context: Context,
+        petId: Int,
+        frameIndex: Int,
+        targetSizePx: Int = 256,
+        onReady: () -> Unit
+    ): ImageBitmap {
+        val idx = frameIndex.coerceIn(0, 45)
+        val bucket = resolveScaleBucket(targetSizePx)
+        val key = "${petId}_${idx}_$bucket"
+        synchronized(composeCache) {
+            composeCache.get(key)?.let { return it }
+        }
+        val appCtx = context.applicationContext
+        val rawKey = "${petId}_$idx"
+        val cachedRaw = rawBitmapCache.get(rawKey)
+        if (cachedRaw != null) {
+            if (bucket == maxOf(cachedRaw.width, cachedRaw.height)) {
+                val img = cachedRaw.asImageBitmap()
+                synchronized(composeCache) { composeCache.put(key, img) }
+                return img
+            }
+            enqueueAsync("c_$key", onReady) {
+                if (!contentBoundsCache.containsKey(rawKey)) {
+                    contentBoundsCache[rawKey] = computeContentBounds(cachedRaw)
+                }
+                val scaled = getBitmapFrame(appCtx, petId, idx, bucket)
+                val img = scaled.asImageBitmap()
+                synchronized(composeCache) { composeCache.put(key, img) }
+            }
+            return cachedRaw.asImageBitmap()
+        }
+        enqueueAsync("c_$key", onReady) {
+            val raw = getRawBitmap(appCtx, petId, idx)
+            if (!contentBoundsCache.containsKey(rawKey)) {
+                contentBoundsCache[rawKey] = computeContentBounds(raw)
+            }
+            val scaled = if (bucket == maxOf(raw.width, raw.height)) {
+                raw
+            } else {
+                getBitmapFrame(appCtx, petId, idx, bucket)
+            }
+            val img = scaled.asImageBitmap()
+            synchronized(composeCache) { composeCache.put(key, img) }
+        }
+        return placeholderImageBitmap
+    }
+
+    /**
+     * Returns an already-cached scaled Bitmap immediately without blocking the main thread.
+     * On a cache miss, returns an already-decoded raw frame (or a tiny transparent placeholder
+     * if cold) while decoding, computing bounds, and scaling on a background thread.
+     */
+    fun getBitmapFrameFastOrQueue(
+        context: Context,
+        petId: Int,
+        frameIndex: Int,
+        targetSizePx: Int,
+        onReady: () -> Unit
+    ): Bitmap {
+        val idx = frameIndex.coerceIn(0, 45)
+        val appCtx = context.applicationContext
+        val rawKey = "${petId}_$idx"
+        if (targetSizePx <= 0) {
+            rawBitmapCache.get(rawKey)?.let { return it }
+            enqueueAsync("r_$rawKey", onReady) {
+                val raw = getRawBitmap(appCtx, petId, idx)
+                if (!contentBoundsCache.containsKey(rawKey)) {
+                    contentBoundsCache[rawKey] = computeContentBounds(raw)
+                }
+            }
+            return placeholderBitmap
+        }
+        val bucket = resolveScaleBucket(targetSizePx)
+        val key = "${petId}_${idx}_$bucket"
+        scaledBitmapCache.get(key)?.let { return it }
+        val cachedRaw = rawBitmapCache.get(rawKey)
+        if (cachedRaw != null) {
+            if (bucket == maxOf(cachedRaw.width, cachedRaw.height)) return cachedRaw
+            enqueueAsync("b_$key", onReady) {
+                if (!contentBoundsCache.containsKey(rawKey)) {
+                    contentBoundsCache[rawKey] = computeContentBounds(cachedRaw)
+                }
+                getBitmapFrame(appCtx, petId, idx, bucket)
+            }
+            return cachedRaw
+        }
+        enqueueAsync("b_$key", onReady) {
+            val raw = getRawBitmap(appCtx, petId, idx)
+            if (!contentBoundsCache.containsKey(rawKey)) {
+                contentBoundsCache[rawKey] = computeContentBounds(raw)
+            }
+            if (bucket != maxOf(raw.width, raw.height)) {
+                getBitmapFrame(appCtx, petId, idx, bucket)
+            }
+        }
+        return placeholderBitmap
     }
 
     private fun resolveScaleBucket(targetSizePx: Int): Int {

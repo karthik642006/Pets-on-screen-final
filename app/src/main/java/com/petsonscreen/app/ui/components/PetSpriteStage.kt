@@ -104,7 +104,9 @@ fun PetSpriteFrame(
         }
     }
     val contentBounds = remember(petId, frameIndex, scaledVersion) {
-        PetSpriteCache.getContentBounds(context, petId, frameIndex)
+        PetSpriteCache.getContentBoundsFastOrQueue(context, petId, frameIndex) {
+            scaledVersion++
+        }
     }
     Canvas(modifier = modifier) {
         val dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))

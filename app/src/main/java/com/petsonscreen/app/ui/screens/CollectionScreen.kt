@@ -46,28 +46,45 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Public
 import com.petsonscreen.app.model.BuiltInPets
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.PetItem
+import com.petsonscreen.app.model.WorldRegistry
 import com.petsonscreen.app.ui.components.PetSpriteFrame
+import com.petsonscreen.app.ui.components.WorldSectionContent
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.PetColors
 import com.petsonscreen.app.ui.theme.TabularNumberStyle
+import com.petsonscreen.app.viewmodel.CollectionSection
 
 private const val PAGE_SIZE = 12
 
 @Composable
 fun CollectionScreen(
     prefs: PetAppPreferences,
+    selectedSection: CollectionSection,
     selectedCategory: String,
     currentPage: Int,
     targetSlotIndex: Int?,
     statusBanner: String?,
+    onSelectSection: (CollectionSection) -> Unit,
     onSelectCategory: (String) -> Unit,
     onPageChange: (Int) -> Unit,
     onDismissBanner: () -> Unit,
     onPetClick: (PetItem) -> Unit,
     onCancelSlotPick: () -> Unit,
+    onAddWorldComponent: (String, Int?, Float?) -> Unit,
+    onDuplicateWorldInstance: (String) -> Unit,
+    onCycleWorldInstanceVariant: (String) -> Unit,
+    onSetWorldInstanceVariant: (String, Int) -> Unit,
+    onSetWorldInstanceScale: (String, Float) -> Unit,
+    onAdjustWorldInstanceScale: (String, Float) -> Unit,
+    onAdjustWorldComponentScale: (String, Float) -> Unit,
+    onRemoveWorldInstance: (String) -> Unit,
+    onClearWorldInstances: () -> Unit,
     modifier: Modifier = Modifier
 ) {
 
@@ -127,18 +144,103 @@ fun CollectionScreen(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = if (targetSlotIndex != null) "Choose Pet" else "Collection",
+                            text = when {
+                                targetSlotIndex != null -> "Choose Pet"
+                                selectedSection == CollectionSection.WORLD -> "World"
+                                else -> "Collection"
+                            },
                             style = MaterialTheme.typography.displaySmall
                         )
                         val slotSuffix = if (targetSlotIndex != null) {
                             " · Slot ${String.format("%02d", targetSlotIndex + 1)}"
                         } else ""
+                        val subtitleText = if (targetSlotIndex == null && selectedSection == CollectionSection.WORLD) {
+                            "${WorldRegistry.components.size} world elements · ${prefs.worldInstances.size} on screen"
+                        } else {
+                            "${filteredPets.size} companions · Page ${safePage + 1} of $totalPages$slotSuffix"
+                        }
                         Text(
-                            text = "${filteredPets.size} companions · Page ${safePage + 1} of $totalPages$slotSuffix",
+                            text = subtitleText,
                             style = TabularNumberStyle.copy(
                                 fontSize = 14.sp,
                                 color = PetColors.SecondaryMuted
                             )
+                        )
+                    }
+                }
+            }
+
+            // Separate section switcher: Pets vs World (hidden during slot selection)
+            if (targetSlotIndex == null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(PetColors.CardSurface)
+                        .border(1.dp, PetColors.HairlineBorder, RoundedCornerShape(16.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val isPets = selectedSection == CollectionSection.PETS
+                    val isWorld = selectedSection == CollectionSection.WORLD
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isPets) PetColors.ObsidianInk else Color.Transparent)
+                            .clickable { onSelectSection(CollectionSection.PETS) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("collection_section_pets"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Pets,
+                            contentDescription = null,
+                            tint = if (isPets) Color.White else PetColors.SecondaryMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Pets (${prefs.allPets.size})",
+                            fontFamily = CleanSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = if (isPets) Color.White else PetColors.SecondaryMuted
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isWorld) PetColors.ObsidianInk else Color.Transparent)
+                            .clickable { onSelectSection(CollectionSection.WORLD) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("collection_section_world"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = null,
+                            tint = if (isWorld) PetColors.ChampagneGold else PetColors.SecondaryMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        val worldBadge = if (prefs.worldInstances.isNotEmpty()) {
+                            "World (${prefs.worldInstances.size})"
+                        } else {
+                            "World"
+                        }
+                        Text(
+                            text = worldBadge,
+                            fontFamily = CleanSansFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = if (isWorld) Color.White else PetColors.SecondaryMuted
                         )
                     }
                 }
@@ -160,6 +262,21 @@ fun CollectionScreen(
                     )
                 }
             }
+
+            if (targetSlotIndex == null && selectedSection == CollectionSection.WORLD) {
+                WorldSectionContent(
+                    worldInstances = prefs.worldInstances,
+                    onAddWorldComponent = onAddWorldComponent,
+                    onDuplicateWorldInstance = onDuplicateWorldInstance,
+                    onCycleWorldInstanceVariant = onCycleWorldInstanceVariant,
+                    onSetWorldInstanceVariant = onSetWorldInstanceVariant,
+                    onSetWorldInstanceScale = onSetWorldInstanceScale,
+                    onAdjustWorldInstanceScale = onAdjustWorldInstanceScale,
+                    onAdjustWorldComponentScale = onAdjustWorldComponentScale,
+                    onRemoveWorldInstance = onRemoveWorldInstance,
+                    onClearWorldInstances = onClearWorldInstances
+                )
+            } else {
 
             // Segmented Category Filter Bar
             LazyRow(
@@ -342,6 +459,7 @@ fun CollectionScreen(
                         modifier = Modifier.size(18.dp)
                     )
                 }
+            }
             }
 
             Spacer(modifier = Modifier.height(12.dp))

@@ -46,6 +46,11 @@ sealed interface UiNavCommand {
     data object OpenSettings : UiNavCommand
 }
 
+enum class CollectionSection {
+    PETS,
+    WORLD
+}
+
 data class PendingBrainAction(
     val id: Long,
     val intent: String,
@@ -234,6 +239,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedCategory = MutableStateFlow("All")
     val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
 
+    private val _collectionSection = MutableStateFlow(CollectionSection.PETS)
+    val collectionSection: StateFlow<CollectionSection> = _collectionSection.asStateFlow()
+
     private val _collectionPage = MutableStateFlow(0)
     val collectionPage: StateFlow<Int> = _collectionPage.asStateFlow()
 
@@ -357,10 +365,82 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun beginSlotSelection(slotIndex: Int) {
         _targetSlotIndex.value = slotIndex
+        _collectionSection.value = CollectionSection.PETS
     }
 
     fun clearSlotSelection() {
         _targetSlotIndex.value = null
+    }
+
+    fun setCollectionSection(section: CollectionSection) {
+        _collectionSection.value = section
+    }
+
+    fun addWorldComponent(
+        componentId: String,
+        variantIndex: Int? = null,
+        scaleMultiplier: Float? = null
+    ) {
+        val added = repository.addWorldComponent(componentId, variantIndex, scaleMultiplier) ?: return
+        syncServiceIfPermitted()
+        val label = com.petsonscreen.app.model.WorldRegistry.findComponent(added.componentId)?.name ?: "World item"
+        _statusBanner.value = "Added $label to screen"
+    }
+
+    fun duplicateWorldInstance(instanceId: String, cycleVariantIfMulti: Boolean = false) {
+        val duplicated = repository.duplicateWorldInstance(instanceId, cycleVariantIfMulti) ?: return
+        syncServiceIfPermitted()
+        val label = com.petsonscreen.app.model.WorldRegistry.findComponent(duplicated.componentId)?.name ?: "World item"
+        _statusBanner.value = "Duplicated $label on screen"
+    }
+
+    fun cycleWorldInstanceVariant(instanceId: String) {
+        val item = preferences.value.worldInstances.firstOrNull { it.instanceId == instanceId } ?: return
+        repository.setWorldInstanceVariant(instanceId, item.variantIndex + 1)
+    }
+
+    fun setWorldInstanceVariant(instanceId: String, variantIndex: Int) {
+        repository.setWorldInstanceVariant(instanceId, variantIndex)
+    }
+
+    fun setWorldInstanceHold(instanceId: String, isHeld: Boolean) {
+        repository.setWorldInstanceHold(instanceId, isHeld)
+    }
+
+    fun setWorldInstanceScale(instanceId: String, scaleMultiplier: Float) {
+        repository.setWorldInstanceScale(instanceId, scaleMultiplier)
+    }
+
+    fun adjustWorldInstanceScale(instanceId: String, deltaMultiplier: Float) {
+        repository.adjustWorldInstanceScale(instanceId, deltaMultiplier)
+    }
+
+    fun adjustWorldComponentScale(componentId: String, deltaMultiplier: Float) {
+        repository.adjustWorldComponentScale(componentId, deltaMultiplier)
+    }
+
+    fun updateWorldInstancePosition(instanceId: String, xFrac: Float, yFrac: Float) {
+        repository.setWorldInstancePosition(instanceId, xFrac, yFrac)
+    }
+
+    fun removeWorldInstance(instanceId: String) {
+        repository.removeWorldInstance(instanceId)
+        syncServiceIfPermitted()
+    }
+
+    fun clearWorldInstances() {
+        repository.clearWorldInstances()
+        syncServiceIfPermitted()
+        _statusBanner.value = "Cleared all World components"
+    }
+
+    private fun syncServiceIfPermitted() {
+        val granted = Settings.canDrawOverlays(getApplication())
+        _canDrawOverlays.value = granted
+        val current = repository.state.value
+        if (granted && current.enabled) {
+            PetOverlayService.syncServiceState(getApplication(), current)
+        }
     }
 
     fun assignPetToTargetSlot(petId: Int) {

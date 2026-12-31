@@ -106,10 +106,13 @@ fun HomeScreen(
         pinnedNames.size <= 2 -> pinnedNames.joinToString(", ")
         else -> "${pinnedNames.take(2).joinToString(", ")} +${pinnedNames.size - 2}"
     }
+    val worldSuffix = if (prefs.activeWorldCount > 0) {
+        " · ${prefs.activeWorldCount} world"
+    } else ""
     val subtitleText = when {
         !prefs.enabled || prefs.petsHidden -> "$filledCount of 9 slots filled · Paused"
-        isPinned -> "$filledCount of 9 slots filled · Showing ${pinnedPetIds.size} selected"
-        else -> "$filledCount of 9 slots filled · $activeCount active on screen"
+        isPinned -> "$filledCount of 9 slots filled · Showing ${pinnedPetIds.size} selected$worldSuffix"
+        else -> "$filledCount of 9 slots filled · $activeCount active on screen$worldSuffix"
     }
 
     Box(

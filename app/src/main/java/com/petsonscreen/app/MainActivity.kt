@@ -189,6 +189,7 @@ private fun PetsOnScreenApp(
     val emoteEvent by viewModel.emoteEvents.collectAsStateWithLifecycle()
     val canDrawOverlays by viewModel.canDrawOverlays.collectAsStateWithLifecycle()
     val showOverlayDialog by viewModel.showOverlayPermissionDialog.collectAsStateWithLifecycle()
+    val collectionSection by viewModel.collectionSection.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val collectionPage by viewModel.collectionPage.collectAsStateWithLifecycle()
     val targetSlotIndex by viewModel.targetSlotIndex.collectAsStateWithLifecycle()
@@ -416,10 +417,12 @@ private fun PetsOnScreenApp(
                     composable(Routes.COLLECTION) {
                         CollectionScreen(
                             prefs = prefs,
+                            selectedSection = collectionSection,
                             selectedCategory = selectedCategory,
                             currentPage = collectionPage,
                             targetSlotIndex = targetSlotIndex,
                             statusBanner = statusBanner,
+                            onSelectSection = viewModel::setCollectionSection,
                             onSelectCategory = viewModel::setCategory,
                             onPageChange = viewModel::setCollectionPage,
                             onDismissBanner = viewModel::clearStatusBanner,
@@ -434,7 +437,16 @@ private fun PetsOnScreenApp(
                             onCancelSlotPick = {
                                 viewModel.clearSlotSelection()
                                 navigateToTab(Routes.HOME)
-                            }
+                            },
+                            onAddWorldComponent = viewModel::addWorldComponent,
+                            onDuplicateWorldInstance = viewModel::duplicateWorldInstance,
+                            onCycleWorldInstanceVariant = viewModel::cycleWorldInstanceVariant,
+                            onSetWorldInstanceVariant = viewModel::setWorldInstanceVariant,
+                            onSetWorldInstanceScale = viewModel::setWorldInstanceScale,
+                            onAdjustWorldInstanceScale = viewModel::adjustWorldInstanceScale,
+                            onAdjustWorldComponentScale = viewModel::adjustWorldComponentScale,
+                            onRemoveWorldInstance = viewModel::removeWorldInstance,
+                            onClearWorldInstances = viewModel::clearWorldInstances
                         )
                     }
 
@@ -508,6 +520,13 @@ private fun PetsOnScreenApp(
                 onStopPets = { viewModel.setPetsEnabled(false) },
                 onSendCommand = { cmd -> viewModel.processCommand(cmd) },
                 onSendCommandForPet = { cmd, petId -> viewModel.processCommand(cmd, petId) },
+                worldInstances = prefs.worldInstances,
+                onDuplicateWorld = { id -> viewModel.duplicateWorldInstance(id) },
+                onCycleWorldVariant = viewModel::cycleWorldInstanceVariant,
+                onToggleWorldHold = viewModel::setWorldInstanceHold,
+                onAdjustWorldScale = viewModel::adjustWorldInstanceScale,
+                onRemoveWorld = viewModel::removeWorldInstance,
+                onUpdateWorldPosition = viewModel::updateWorldInstancePosition,
                 modifier = Modifier.fillMaxSize()
             )
         }

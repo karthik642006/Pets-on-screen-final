@@ -76,6 +76,7 @@ import com.petsonscreen.app.model.CommandEvent
 import com.petsonscreen.app.model.EmoteTriggerEvent
 import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.model.PetScale
+import com.petsonscreen.app.model.WorldInstanceConfig
 import com.petsonscreen.app.sprites.PetSpriteCache
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.PetColors
@@ -373,6 +374,13 @@ fun LivePetPlaygroundStage(
     onStopPets: () -> Unit = {},
     onSendCommand: (String) -> Unit = {},
     onSendCommandForPet: ((String, Int) -> Unit)? = null,
+    worldInstances: List<WorldInstanceConfig> = emptyList(),
+    onDuplicateWorld: (String) -> Unit = {},
+    onCycleWorldVariant: (String) -> Unit = {},
+    onToggleWorldHold: (String, Boolean) -> Unit = { _, _ -> },
+    onAdjustWorldScale: (String, Float) -> Unit = { _, _ -> },
+    onRemoveWorld: (String) -> Unit = {},
+    onUpdateWorldPosition: (String, Float, Float) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -507,6 +515,23 @@ fun LivePetPlaygroundStage(
                 tickCounter++
                 delay(TICK_MS)
             }
+        }
+
+        if (worldInstances.isNotEmpty()) {
+            WorldStageOverlayLayer(
+                worldConfigs = worldInstances,
+                baseSpritePx = effectiveSpritePx,
+                stageWidthPx = widthPx,
+                stageHeightPx = heightPx,
+                speed = speed,
+                interactive = interactive,
+                onDuplicateWorld = onDuplicateWorld,
+                onCycleVariant = onCycleWorldVariant,
+                onToggleHold = onToggleWorldHold,
+                onAdjustScale = onAdjustWorldScale,
+                onRemoveWorld = onRemoveWorld,
+                onUpdatePosition = onUpdateWorldPosition
+            )
         }
 
         // Read tickCounter so Canvas frames recompose cleanly at 30ms
@@ -748,9 +773,16 @@ fun InAppPetOverlay(
     onStopPets: () -> Unit = {},
     onSendCommand: (String) -> Unit = {},
     onSendCommandForPet: ((String, Int) -> Unit)? = null,
+    worldInstances: List<WorldInstanceConfig> = emptyList(),
+    onDuplicateWorld: (String) -> Unit = {},
+    onCycleWorldVariant: (String) -> Unit = {},
+    onToggleWorldHold: (String, Boolean) -> Unit = { _, _ -> },
+    onAdjustWorldScale: (String, Float) -> Unit = { _, _ -> },
+    onRemoveWorld: (String) -> Unit = {},
+    onUpdateWorldPosition: (String, Float, Float) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
-    if (petIds.isEmpty()) return
+    if (petIds.isEmpty() && worldInstances.isEmpty()) return
     LivePetPlaygroundStage(
         petIds = petIds,
         interactive = true,
@@ -771,6 +803,13 @@ fun InAppPetOverlay(
         onStopPets = onStopPets,
         onSendCommand = onSendCommand,
         onSendCommandForPet = onSendCommandForPet,
+        worldInstances = worldInstances,
+        onDuplicateWorld = onDuplicateWorld,
+        onCycleWorldVariant = onCycleWorldVariant,
+        onToggleWorldHold = onToggleWorldHold,
+        onAdjustWorldScale = onAdjustWorldScale,
+        onRemoveWorld = onRemoveWorld,
+        onUpdateWorldPosition = onUpdateWorldPosition,
         modifier = modifier.fillMaxSize()
     )
 }

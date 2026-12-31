@@ -54,10 +54,13 @@ import com.petsonscreen.app.engine.MascotInstance
 import com.petsonscreen.app.engine.MascotState
 import com.petsonscreen.app.engine.SpriteEdgeAlign
 import com.petsonscreen.app.engine.TICK_MS
+import com.petsonscreen.app.engine.WorldInstance
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.model.PetScale
+import com.petsonscreen.app.model.WorldRegistry
 import com.petsonscreen.app.sprites.PetSpriteCache
+import com.petsonscreen.app.sprites.WorldSpriteCache
 import com.petsonscreen.app.ui.components.ActionRingTheme
 import com.petsonscreen.app.ui.components.RingAction
 import com.petsonscreen.app.ui.components.buildRingEmoteOptions
@@ -86,9 +89,11 @@ class PetOverlayService : Service() {
     private var lastEmoteSeq = 0L
 
     private val petViews = mutableListOf<OverlayPetEntry>()
+    private val worldViews = mutableListOf<OverlayWorldEntry>()
     private var quickMenuView: View? = null
     private var quickMenuDismissRunnable: Runnable? = null
     private var activeRingMascot: MascotInstance? = null
+    private var activeMenuWorld: WorldInstance? = null
     private var ttsEngine: TextToSpeech? = null
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
@@ -106,6 +111,12 @@ class PetOverlayService : Service() {
     private data class OverlayPetEntry(
         val mascot: MascotInstance,
         val view: PetOverlayView,
+        val params: WindowManager.LayoutParams
+    )
+
+    private data class OverlayWorldEntry(
+        val world: WorldInstance,
+        val view: WorldOverlayView,
         val params: WindowManager.LayoutParams
     )
 
@@ -149,6 +160,29 @@ class PetOverlayService : Service() {
                     }
                     entry.view.invalidateIfSpriteChanged()
                 }
+            }
+
+            worldViews.forEach { entry ->
+                val itemSizePx = WorldInstance.resolveItemSizePx(
+                    baseSpriteSizePx = spritePx.toFloat(),
+                    scaleMultiplier = entry.world.scaleMultiplier,
+                    stageWidth = safe.widthF,
+                    stageHeight = safe.heightF
+                ).roundToInt().coerceAtLeast(16)
+                val previousX = entry.params.x
+                val previousY = entry.params.y
+                val sizeChanged = entry.params.width != itemSizePx || entry.params.height != itemSizePx
+                if (sizeChanged) {
+                    entry.params.width = itemSizePx
+                    entry.params.height = itemSizePx
+                }
+                entry.world.tick(safe.widthF, safe.heightF, itemSizePx.toFloat(), currentPrefs.speed)
+                entry.world.clampToBounds(safe.widthF, safe.heightF, itemSizePx.toFloat())
+                applySafeWorldWindowPosition(entry, safe, itemSizePx)
+                if (sizeChanged || previousX != entry.params.x || previousY != entry.params.y) {
+                    runCatching { windowManager.updateViewLayout(entry.view, entry.params) }
+                }
+                entry.view.invalidate()
             }
             mainHandler.postDelayed(this, TICK_MS)
         }
@@ -254,6 +288,9 @@ class PetOverlayService : Service() {
                     if (rosterChanged) {
                         rebuildActivePets(forceReshuffle = false)
                     }
+                    if (prev.worldInstances != prefs.worldInstances || prev.petsHidden != prefs.petsHidden) {
+                        rebuildActiveWorldViews()
+                    }
                     if (prev.timeChange != prefs.timeChange) {
                         scheduleReshuffle()
                     }
@@ -310,6 +347,9 @@ class PetOverlayService : Service() {
                 if (!currentPrefs.petsHidden && petViews.isEmpty()) {
                     rebuildActivePets(forceReshuffle = false)
                 }
+                if (!currentPrefs.petsHidden && worldViews.isEmpty() && currentPrefs.worldInstances.isNotEmpty()) {
+                    rebuildActiveWorldViews()
+                }
                 scheduleReshuffle()
                 restartTickLoopIfNeeded()
             }
@@ -320,6 +360,7 @@ class PetOverlayService : Service() {
     override fun onLowMemory() {
         super.onLowMemory()
         PetSpriteCache.trimMemory()
+        WorldSpriteCache.trimMemory()
     }
 
     override fun onDestroy() {
@@ -340,7 +381,7 @@ class PetOverlayService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (!currentPrefs.enabled || currentPrefs.petsHidden || petViews.isEmpty()) return
+        if (!currentPrefs.enabled || currentPrefs.petsHidden || (petViews.isEmpty() && worldViews.isEmpty())) return
         val safe = computeSafeDisplayBounds()
         val spritePx = computeSpriteSizePx(currentPrefs.size, safe)
         petViews.forEach { entry ->
@@ -348,6 +389,17 @@ class PetOverlayService : Service() {
             entry.params.height = spritePx
             entry.mascot.clampToBounds(safe.widthF, safe.heightF, spritePx.toFloat())
             applySafeWindowPosition(entry, safe, spritePx)
+            runCatching { windowManager.updateViewLayout(entry.view, entry.params) }
+            entry.view.invalidate()
+        }
+        worldViews.forEach { entry ->
+            val itemSizePx = WorldInstance.resolveItemSizePx(
+                spritePx.toFloat(), entry.world.scaleMultiplier, safe.widthF, safe.heightF
+            ).roundToInt().coerceAtLeast(16)
+            entry.params.width = itemSizePx
+            entry.params.height = itemSizePx
+            entry.world.clampToBounds(safe.widthF, safe.heightF, itemSizePx.toFloat())
+            applySafeWorldWindowPosition(entry, safe, itemSizePx)
             runCatching { windowManager.updateViewLayout(entry.view, entry.params) }
             entry.view.invalidate()
         }
@@ -397,6 +449,13 @@ class PetOverlayService : Service() {
         entry.params.y = (safe.top + entry.mascot.y.roundToInt()).coerceIn(safe.top, maxY)
     }
 
+    private fun applySafeWorldWindowPosition(entry: OverlayWorldEntry, safe: SafeBounds, itemSizePx: Int) {
+        val maxX = (safe.left + safe.width - itemSizePx).coerceAtLeast(safe.left)
+        val maxY = (safe.top + safe.height - itemSizePx).coerceAtLeast(safe.top)
+        entry.params.x = (safe.left + entry.world.x.roundToInt()).coerceIn(safe.left, maxX)
+        entry.params.y = (safe.top + entry.world.y.roundToInt()).coerceIn(safe.top, maxY)
+    }
+
     private fun computeSpriteSizePx(sizeMm: Float, safe: SafeBounds = computeSafeDisplayBounds()): Int {
         val rawPx = PetScale.mmToPx(sizeMm, resources.displayMetrics)
         val maxAllowed = (minOf(safe.width, safe.height) * 0.94f).roundToInt().coerceAtLeast(16)
@@ -411,16 +470,30 @@ class PetOverlayService : Service() {
 
     private fun restartTickLoopIfNeeded() {
         mainHandler.removeCallbacks(tickRunnable)
-        if (isScreenOn && currentPrefs.enabled && !currentPrefs.petsHidden && petViews.isNotEmpty()) {
+        if (isScreenOn && currentPrefs.enabled && !currentPrefs.petsHidden && (petViews.isNotEmpty() || worldViews.isNotEmpty())) {
             mainHandler.post(tickRunnable)
         }
+    }
+
+    private fun clearPetViewsOnly() {
+        petViews.forEach { entry ->
+            runCatching { windowManager.removeView(entry.view) }
+        }
+        petViews.clear()
+    }
+
+    private fun clearWorldViewsOnly() {
+        worldViews.forEach { entry ->
+            runCatching { windowManager.removeView(entry.view) }
+        }
+        worldViews.clear()
     }
 
     private fun rebuildActivePets(forceReshuffle: Boolean) {
         if (!Settings.canDrawOverlays(this)) return
         val filled = currentPrefs.slots.filterNotNull()
         if (filled.isEmpty() || currentPrefs.petsHidden || !currentPrefs.enabled) {
-            clearOverlayViews()
+            clearPetViewsOnly()
             return
         }
 
@@ -439,7 +512,10 @@ class PetOverlayService : Service() {
             filled.shuffled(Random.Default).take(targetCount)
         }
 
-        clearOverlayViews()
+        dismissQuickMenu()
+        emoteController.cancel(notifyEnded = false)
+        removeEmoteOverlayWindows()
+        clearPetViewsOnly()
         val safe = computeSafeDisplayBounds()
         val spritePx = computeSpriteSizePx(currentPrefs.size, safe)
 
@@ -478,6 +554,89 @@ class PetOverlayService : Service() {
             runCatching {
                 windowManager.addView(view, params)
                 petViews.add(OverlayPetEntry(mascot, view, params))
+            }
+        }
+    }
+
+    private fun rebuildActiveWorldViews() {
+        if (!Settings.canDrawOverlays(this)) return
+        val configs = currentPrefs.worldInstances
+        if (configs.isEmpty() || currentPrefs.petsHidden || !currentPrefs.enabled) {
+            clearWorldViewsOnly()
+            return
+        }
+        val existingIds = worldViews.map { it.world.instanceId }
+        val targetIds = configs.map { it.instanceId }
+        if (existingIds == targetIds) {
+            val safe = computeSafeDisplayBounds()
+            val baseSpritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
+            configs.forEach { cfg ->
+                worldViews.firstOrNull { it.world.instanceId == cfg.instanceId }?.let { entry ->
+                    entry.world.variantIndex = WorldRegistry.normalizeVariant(cfg.componentId, cfg.variantIndex)
+                    entry.world.isHeld = cfg.isHeld
+                    entry.world.scaleMultiplier = WorldRegistry.clampScale(cfg.scaleMultiplier)
+                    val itemSizePx = WorldInstance.resolveItemSizePx(
+                        baseSpriteSizePx = baseSpritePx,
+                        scaleMultiplier = entry.world.scaleMultiplier,
+                        stageWidth = safe.widthF,
+                        stageHeight = safe.heightF
+                    ).roundToInt().coerceAtLeast(16)
+                    if (entry.params.width != itemSizePx || entry.params.height != itemSizePx) {
+                        entry.params.width = itemSizePx
+                        entry.params.height = itemSizePx
+                        entry.world.clampToBounds(safe.widthF, safe.heightF, itemSizePx.toFloat())
+                        applySafeWorldWindowPosition(entry, safe, itemSizePx)
+                        runCatching { windowManager.updateViewLayout(entry.view, entry.params) }
+                    }
+                    entry.view.invalidate()
+                }
+            }
+            return
+        }
+
+        clearWorldViewsOnly()
+        val safe = computeSafeDisplayBounds()
+        val baseSpritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
+
+        configs.forEachIndexed { idx, cfg ->
+            val itemSizePx = WorldInstance.resolveItemSizePx(
+                baseSpriteSizePx = baseSpritePx,
+                scaleMultiplier = cfg.scaleMultiplier,
+                stageWidth = safe.widthF,
+                stageHeight = safe.heightF
+            ).roundToInt().coerceAtLeast(16)
+            val world = WorldInstance(
+                config = cfg,
+                stageWidth = safe.widthF,
+                stageHeight = safe.heightF,
+                itemSizePx = itemSizePx.toFloat(),
+                indexHint = idx
+            )
+            world.clampToBounds(safe.widthF, safe.heightF, itemSizePx.toFloat())
+            val params = WindowManager.LayoutParams(
+                itemSizePx,
+                itemSizePx,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                title = "WorldOverlay_${cfg.componentId}_${idx}"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fitInsetsTypes = 0
+                    isFitInsetsIgnoringVisibility = true
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+                x = safe.left + world.x.roundToInt()
+                y = safe.top + world.y.roundToInt()
+            }
+            val view = WorldOverlayView(this, world, params)
+            runCatching {
+                windowManager.addView(view, params)
+                worldViews.add(OverlayWorldEntry(world, view, params))
             }
         }
     }
@@ -657,10 +816,8 @@ class PetOverlayService : Service() {
         dismissQuickMenu()
         emoteController.cancel(notifyEnded = false)
         removeEmoteOverlayWindows()
-        petViews.forEach { entry ->
-            runCatching { windowManager.removeView(entry.view) }
-        }
-        petViews.clear()
+        clearPetViewsOnly()
+        clearWorldViewsOnly()
     }
 
     private fun showQuickMenuAbove(entry: OverlayPetEntry) {
@@ -1235,6 +1392,137 @@ class PetOverlayService : Service() {
         }
     }
 
+    private fun showWorldQuickMenu(entry: OverlayWorldEntry) {
+        dismissQuickMenu()
+        val density = resources.displayMetrics.density
+        val safe = computeSafeDisplayBounds()
+        val def = WorldRegistry.findComponent(entry.world.componentId)
+        val hasMultiVariants = (def?.variantCount ?: 1) > 1
+
+        entry.world.isMenuOpen = true
+        activeMenuWorld = entry.world
+
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding((10 * density).roundToInt(), (2 * density).roundToInt(), (10 * density).roundToInt(), (2 * density).roundToInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F2111318"))
+                cornerRadius = 22f * density
+                setStroke((1.2f * density).roundToInt(), Color.parseColor("#B68D40"))
+            }
+            elevation = 12f * density
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val sizeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        val minTap = (48 * density).roundToInt()
+        fun addActionText(targetRow: LinearLayout, label: String, textColor: Int, onClick: () -> Unit) {
+            targetRow.addView(TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                minHeight = minTap
+                minWidth = minTap
+                setTextColor(textColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding((8 * density).roundToInt(), 0, (8 * density).roundToInt(), 0)
+                setOnClickListener { onClick() }
+            })
+        }
+
+        addActionText(topRow, "Duplicate", Color.parseColor("#E9C46A")) {
+            dismissQuickMenu()
+            repository.duplicateWorldInstance(entry.world.instanceId)
+        }
+        if (hasMultiVariants) {
+            addActionText(topRow, "Style", Color.WHITE) {
+                repository.setWorldInstanceVariant(entry.world.instanceId, entry.world.variantIndex + 1)
+                entry.view.invalidate()
+            }
+        }
+        addActionText(topRow, if (entry.world.isHeld) "Float" else "Hold", Color.WHITE) {
+            val nextHeld = !entry.world.isHeld
+            entry.world.isHeld = nextHeld
+            repository.setWorldInstanceHold(entry.world.instanceId, nextHeld)
+            dismissQuickMenu()
+        }
+        addActionText(topRow, "Remove", Color.parseColor("#FF9B9B")) {
+            dismissQuickMenu()
+            repository.removeWorldInstance(entry.world.instanceId)
+        }
+        addActionText(topRow, "✕", Color.parseColor("#A0A8B8")) {
+            dismissQuickMenu()
+        }
+
+        val sizePctTv = TextView(this).apply {
+            text = WorldRegistry.formatScalePercent(entry.world.componentId, entry.world.scaleMultiplier)
+            gravity = Gravity.CENTER
+            minHeight = minTap
+            setTextColor(Color.parseColor("#E9C46A"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding((10 * density).roundToInt(), 0, (10 * density).roundToInt(), 0)
+        }
+
+        addActionText(sizeRow, "− Smaller", Color.WHITE) {
+            val nextScale = WorldRegistry.adjustScale(
+                entry.world.scaleMultiplier,
+                -WorldRegistry.SCALE_STEP_MULTIPLIER
+            )
+            entry.world.scaleMultiplier = nextScale
+            sizePctTv.text = WorldRegistry.formatScalePercent(entry.world.componentId, nextScale)
+            repository.setWorldInstanceScale(entry.world.instanceId, nextScale)
+        }
+        sizeRow.addView(sizePctTv)
+        addActionText(sizeRow, "+ Larger", Color.WHITE) {
+            val nextScale = WorldRegistry.adjustScale(
+                entry.world.scaleMultiplier,
+                +WorldRegistry.SCALE_STEP_MULTIPLIER
+            )
+            entry.world.scaleMultiplier = nextScale
+            sizePctTv.text = WorldRegistry.formatScalePercent(entry.world.componentId, nextScale)
+            repository.setWorldInstanceScale(entry.world.instanceId, nextScale)
+        }
+
+        val divider = View(this).apply {
+            setBackgroundColor(Color.parseColor("#353A47"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (1 * density).roundToInt().coerceAtLeast(1)
+            ).apply {
+                leftMargin = (8 * density).roundToInt()
+                rightMargin = (8 * density).roundToInt()
+            }
+        }
+        pill.addView(topRow)
+        pill.addView(divider)
+        pill.addView(sizeRow)
+
+        val estW = (if (hasMultiVariants) 320 else 270) * density
+        val estH = (104 * density).roundToInt()
+        val pillW = estW.roundToInt().coerceAtMost(safe.width - (16 * density).roundToInt())
+        val itemCenterX = entry.params.x + entry.params.width * 0.5f
+        val desiredX = (itemCenterX - pillW * 0.5f).roundToInt()
+            .coerceIn(safe.left, (safe.left + safe.width - pillW).coerceAtLeast(safe.left))
+        val desiredY = if (entry.params.y > safe.top + safe.height * 0.35f) {
+            (entry.params.y - estH - (8 * density).roundToInt()).coerceAtLeast(safe.top + 8)
+        } else {
+            (entry.params.y + entry.params.height + (8 * density).roundToInt())
+                .coerceAtMost((safe.top + safe.height - estH - (8 * density).roundToInt()).coerceAtLeast(safe.top + 8))
+        }
+        val params = createOverlayWindowParams(pillW, WindowManager.LayoutParams.WRAP_CONTENT, desiredX, desiredY)
+        runCatching {
+            windowManager.addView(pill, params)
+            quickMenuView = pill
+        }
+    }
+
     private fun dismissQuickMenu() {
         quickMenuDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         quickMenuDismissRunnable = null
@@ -1242,6 +1530,8 @@ class PetOverlayService : Service() {
         speechRecognizer = null
         activeRingMascot?.isRingOpen = false
         activeRingMascot = null
+        activeMenuWorld?.isMenuOpen = false
+        activeMenuWorld = null
         quickMenuView?.let { view ->
             runCatching { windowManager.removeView(view) }
         }
@@ -1431,6 +1721,102 @@ class PetOverlayService : Service() {
         }
     }
 
+    private inner class WorldOverlayView(
+        context: Context,
+        private val world: WorldInstance,
+        private val params: WindowManager.LayoutParams
+    ) : View(context) {
+
+        private val bitmapPaint = Paint(
+            Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG
+        )
+        private val drawMatrix = Matrix()
+        private var downRawX = 0f
+        private var downRawY = 0f
+        private var lastRawX = 0f
+        private var lastRawY = 0f
+        private var maxDragDistance = 0f
+        private var downTimeMs = 0L
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val targetPx = maxOf(width, height).coerceAtLeast(32)
+            val bmp = WorldSpriteCache.getBitmapFrameFastOrQueue(
+                context = context,
+                componentId = world.componentId,
+                variantIndex = world.variantIndex,
+                targetSizePx = targetPx
+            ) {
+                if (isAttachedToWindow) invalidate()
+            }
+            if (WorldSpriteCache.isPlaceholder(bmp)) return
+
+            val baseSx = width.toFloat() / bmp.width.toFloat()
+            val baseSy = height.toFloat() / bmp.height.toFloat()
+            val sx = if (world.facingRight) -baseSx * world.scaleXFactor else baseSx * world.scaleXFactor
+            val sy = baseSy * world.scaleYFactor
+            bitmapPaint.alpha = (world.alpha * 255f).roundToInt().coerceIn(0, 255)
+
+            drawMatrix.reset()
+            drawMatrix.postTranslate(-bmp.width * 0.5f, -bmp.height * 0.5f)
+            drawMatrix.postScale(sx, sy)
+            drawMatrix.postRotate(world.rotationDeg)
+            drawMatrix.postTranslate(width * 0.5f, height * 0.5f)
+            canvas.drawBitmap(bmp, drawMatrix, bitmapPaint)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dismissQuickMenu()
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    lastRawX = event.rawX
+                    lastRawY = event.rawY
+                    maxDragDistance = 0f
+                    downTimeMs = SystemClock.uptimeMillis()
+                    world.startDrag()
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - lastRawX
+                    val dy = event.rawY - lastRawY
+                    lastRawX = event.rawX
+                    lastRawY = event.rawY
+                    val totalDist = hypot(event.rawX - downRawX, event.rawY - downRawY)
+                    if (totalDist > maxDragDistance) maxDragDistance = totalDist
+
+                    val safe = computeSafeDisplayBounds()
+                    val itemPx = width.toFloat().coerceAtLeast(16f)
+                    world.dragBy(dx, dy, safe.widthF, safe.heightF, itemPx)
+                    val maxX = (safe.left + safe.width - itemPx.roundToInt()).coerceAtLeast(safe.left)
+                    val maxY = (safe.top + safe.height - itemPx.roundToInt()).coerceAtLeast(safe.top)
+                    params.x = (safe.left + world.x.roundToInt()).coerceIn(safe.left, maxX)
+                    params.y = (safe.top + world.y.roundToInt()).coerceIn(safe.top, maxY)
+                    runCatching { windowManager.updateViewLayout(this, params) }
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    world.endDrag()
+                    val now = SystemClock.uptimeMillis()
+                    val elapsed = now - downTimeMs
+                    val tapSlop = 6f * resources.displayMetrics.density
+                    if (maxDragDistance < tapSlop && elapsed < 420L) {
+                        worldViews.firstOrNull { it.view === this }?.let { showWorldQuickMenu(it) }
+                    } else {
+                        val safe = computeSafeDisplayBounds()
+                        val itemPx = width.toFloat().coerceAtLeast(16f)
+                        val (xf, yf) = world.normalizedPosition(safe.widthF, safe.heightF, itemPx)
+                        repository.setWorldInstancePosition(world.instanceId, xf, yf)
+                    }
+                    return true
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+    }
+
     private fun createNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
@@ -1475,8 +1861,11 @@ class PetOverlayService : Service() {
         )
 
         val activeCount = currentPrefs.activeDisplayCount()
+        val worldCount = currentPrefs.activeWorldCount
         val subtitle = if (currentPrefs.petsHidden) {
             "Companions hidden · Tap Show to resume"
+        } else if (worldCount > 0) {
+            "$activeCount companion${if (activeCount == 1) "" else "s"} · $worldCount world active"
         } else {
             "$activeCount companion${if (activeCount == 1) "" else "s"} active on screen"
         }

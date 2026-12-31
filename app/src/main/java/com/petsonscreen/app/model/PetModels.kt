@@ -128,7 +128,8 @@ data class PetAppPreferences(
     val petBrainLanguage: String = "en",
     val userName: String = "",
     val ringThemeOverride: String = "AUTO",
-    val selectedDisplayPetIds: List<Int> = emptyList()
+    val selectedDisplayPetIds: List<Int> = emptyList(),
+    val worldInstances: List<WorldInstanceConfig> = emptyList()
 ) {
     val allPets: List<PetItem>
         get() = BuiltInPets.list + imported
@@ -155,6 +156,9 @@ data class PetAppPreferences(
         if (filled.isEmpty()) return 0
         return minOf(numberOnScreen, filled.size)
     }
+
+    val activeWorldCount: Int
+        get() = worldInstances.size
 }
 
 object BuiltInPets {

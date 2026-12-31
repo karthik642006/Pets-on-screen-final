@@ -13,6 +13,8 @@ import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.model.PetItem
 import com.petsonscreen.app.model.PetScale
+import com.petsonscreen.app.model.WorldInstanceConfig
+import com.petsonscreen.app.model.WorldRegistry
 import com.petsonscreen.app.sprites.PetSpriteCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +77,7 @@ class PetPreferencesRepository private constructor(context: Context) {
         val imported = parseImported(prefs.getString(KEY_IMPORTED, null))
         val conversation = parseConversation(prefs.getString(KEY_CONVERSATION, null))
         val selectedDisplayPetIds = parseIntList(prefs.getString(KEY_SELECTED_DISPLAY_PETS, null))
+        val worldInstances = parseWorldInstances(prefs.getString(KEY_WORLD_INSTANCES, null))
         return PetAppPreferences(
             onboarded = prefs.getBoolean(KEY_ONBOARDED, false),
             enabled = prefs.getBoolean(KEY_ENABLED, false),
@@ -96,7 +99,8 @@ class PetPreferencesRepository private constructor(context: Context) {
                 ?: PetBrain.defaultLanguageForDevice(),
             userName = prefs.getString(KEY_USER_NAME, "").orEmpty(),
             ringThemeOverride = prefs.getString(KEY_RING_THEME, "AUTO").orEmpty().ifBlank { "AUTO" },
-            selectedDisplayPetIds = selectedDisplayPetIds
+            selectedDisplayPetIds = selectedDisplayPetIds,
+            worldInstances = worldInstances
         )
     }
 
@@ -226,6 +230,165 @@ class PetPreferencesRepository private constructor(context: Context) {
                 }
             }
             .apply()
+        reload()
+    }
+
+    fun addWorldComponent(
+        componentId: String,
+        variantIndex: Int? = null,
+        scaleMultiplier: Float? = null
+    ): WorldInstanceConfig? {
+        val current = _state.value.worldInstances
+        val created = WorldRegistry.createInstance(
+            componentId = componentId,
+            existing = current,
+            preferredVariant = variantIndex,
+            preferredScale = scaleMultiplier
+        ) ?: return null
+        val updated = current + created
+        prefs.edit()
+            .putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated))
+            .putBoolean(KEY_ENABLED, true)
+            .putBoolean(KEY_PETS_HIDDEN, false)
+            .apply()
+        reload()
+        return created
+    }
+
+    fun duplicateWorldInstance(
+        instanceId: String,
+        cycleVariantIfMulti: Boolean = false
+    ): WorldInstanceConfig? {
+        val current = _state.value.worldInstances
+        val source = current.firstOrNull { it.instanceId == instanceId } ?: return null
+        val duplicate = WorldRegistry.duplicateInstance(
+            source = source,
+            existing = current,
+            cycleVariantIfMulti = cycleVariantIfMulti
+        )
+        val sourceIdx = current.indexOfFirst { it.instanceId == instanceId }
+        val updated = current.toMutableList().apply {
+            add(sourceIdx + 1, duplicate)
+        }
+        prefs.edit()
+            .putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated))
+            .putBoolean(KEY_ENABLED, true)
+            .putBoolean(KEY_PETS_HIDDEN, false)
+            .apply()
+        reload()
+        return duplicate
+    }
+
+    fun setWorldInstanceVariant(instanceId: String, variantIndex: Int) {
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.instanceId == instanceId) {
+                changed = true
+                item.copy(
+                    variantIndex = WorldRegistry.normalizeVariant(item.componentId, variantIndex)
+                )
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
+    fun setWorldInstanceHold(instanceId: String, isHeld: Boolean) {
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.instanceId == instanceId && item.isHeld != isHeld) {
+                changed = true
+                item.copy(isHeld = isHeld)
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
+    fun setWorldInstanceScale(instanceId: String, scaleMultiplier: Float) {
+        val clamped = WorldRegistry.clampScale(scaleMultiplier)
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.instanceId == instanceId && kotlin.math.abs(item.scaleMultiplier - clamped) > 0.005f) {
+                changed = true
+                item.copy(scaleMultiplier = clamped)
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
+    fun adjustWorldInstanceScale(instanceId: String, deltaMultiplier: Float) {
+        val item = _state.value.worldInstances.firstOrNull { it.instanceId == instanceId } ?: return
+        setWorldInstanceScale(instanceId, WorldRegistry.adjustScale(item.scaleMultiplier, deltaMultiplier))
+    }
+
+    fun adjustWorldComponentScale(componentId: String, deltaMultiplier: Float) {
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.componentId == componentId) {
+                val nextScale = WorldRegistry.adjustScale(item.scaleMultiplier, deltaMultiplier)
+                if (kotlin.math.abs(item.scaleMultiplier - nextScale) > 0.005f) {
+                    changed = true
+                    item.copy(scaleMultiplier = nextScale)
+                } else {
+                    item
+                }
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
+    fun setWorldInstancePosition(instanceId: String, xFrac: Float, yFrac: Float) {
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.instanceId == instanceId) {
+                changed = true
+                item.copy(
+                    xFrac = xFrac.coerceIn(0f, 1f),
+                    yFrac = yFrac.coerceIn(0f, 1f)
+                )
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
+    fun removeWorldInstance(instanceId: String) {
+        val updated = _state.value.worldInstances.filterNot { it.instanceId == instanceId }
+        prefs.edit().apply {
+            if (updated.isEmpty()) {
+                remove(KEY_WORLD_INSTANCES)
+            } else {
+                putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated))
+            }
+        }.apply()
+        reload()
+    }
+
+    fun clearWorldInstances() {
+        prefs.edit().remove(KEY_WORLD_INSTANCES).apply()
         reload()
     }
 
@@ -495,6 +658,52 @@ class PetPreferencesRepository private constructor(context: Context) {
         return arr.toString()
     }
 
+    private fun parseWorldInstances(raw: String?): List<WorldInstanceConfig> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val compId = obj.optString("componentId", "")
+                    if (WorldRegistry.findComponent(compId) != null) {
+                        val variant = obj.optInt("variantIndex", 0)
+                        add(
+                            WorldInstanceConfig(
+                                instanceId = obj.optString("instanceId")
+                                    .ifBlank { java.util.UUID.randomUUID().toString() },
+                                componentId = compId,
+                                variantIndex = WorldRegistry.normalizeVariant(compId, variant),
+                                scaleMultiplier = WorldRegistry.clampScale(
+                                    obj.optDouble("scaleMultiplier", 1.0).toFloat()
+                                ),
+                                xFrac = obj.optDouble("xFrac", -1.0).toFloat(),
+                                yFrac = obj.optDouble("yFrac", -1.0).toFloat(),
+                                isHeld = obj.optBoolean("isHeld", false)
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeWorldInstances(items: List<WorldInstanceConfig>): String {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(JSONObject().apply {
+                put("instanceId", item.instanceId)
+                put("componentId", item.componentId)
+                put("variantIndex", item.variantIndex)
+                put("scaleMultiplier", item.scaleMultiplier.toDouble())
+                put("xFrac", item.xFrac.toDouble())
+                put("yFrac", item.yFrac.toDouble())
+                put("isHeld", item.isHeld)
+            })
+        }
+        return arr.toString()
+    }
+
     companion object {
         private const val PREFS_NAME = "pets_on_screen_prefs"
         private const val KEY_ONBOARDED = "onboarded"
@@ -517,6 +726,7 @@ class PetPreferencesRepository private constructor(context: Context) {
         private const val KEY_USER_NAME = "petbrain_user_name"
         private const val KEY_RING_THEME = "ring_theme_override"
         private const val KEY_SELECTED_DISPLAY_PETS = "selected_display_pets"
+        private const val KEY_WORLD_INSTANCES = "world_instances"
 
         private val DEFAULT_SLOTS = listOf(1, 3, 5, null, null, null, null, null, null)
         private val SHIME_REGEX = Regex("shime(\\d{1,2})\\.png")

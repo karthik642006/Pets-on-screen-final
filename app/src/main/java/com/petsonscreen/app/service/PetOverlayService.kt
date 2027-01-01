@@ -58,8 +58,11 @@ import com.petsonscreen.app.engine.WorldInstance
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.model.PetScale
+import com.petsonscreen.app.model.WorldMotionType
 import com.petsonscreen.app.model.WorldRegistry
 import com.petsonscreen.app.sprites.PetSpriteCache
+import com.petsonscreen.app.sprites.TreeEcosystemCanvasRenderer
+import com.petsonscreen.app.sprites.WaterfallCanvasRenderer
 import com.petsonscreen.app.sprites.WorldSpriteCache
 import com.petsonscreen.app.ui.components.ActionRingTheme
 import com.petsonscreen.app.ui.components.RingAction
@@ -71,6 +74,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -90,6 +94,8 @@ class PetOverlayService : Service() {
 
     private val petViews = mutableListOf<OverlayPetEntry>()
     private val worldViews = mutableListOf<OverlayWorldEntry>()
+    private val handledWorldRegrowSeqs = mutableMapOf<String, Long>()
+    private val lastSavedWorldGrowths = mutableMapOf<String, Float>()
     private var quickMenuView: View? = null
     private var quickMenuDismissRunnable: Runnable? = null
     private var activeRingMascot: MascotInstance? = null
@@ -178,6 +184,14 @@ class PetOverlayService : Service() {
                 }
                 entry.world.tick(safe.widthF, safe.heightF, itemSizePx.toFloat(), currentPrefs.speed)
                 entry.world.clampToBounds(safe.widthF, safe.heightF, itemSizePx.toFloat())
+                if (entry.world.motionType == WorldMotionType.LIVING_TREE) {
+                    val saved = lastSavedWorldGrowths[entry.world.instanceId] ?: entry.world.growthProgress
+                    val hitFull = entry.world.growthProgress >= 0.999f && saved < 0.999f
+                    if (hitFull || abs(entry.world.growthProgress - saved) >= 0.08f) {
+                        lastSavedWorldGrowths[entry.world.instanceId] = entry.world.growthProgress
+                        repository.setWorldInstanceGrowth(entry.world.instanceId, entry.world.growthProgress)
+                    }
+                }
                 applySafeWorldWindowPosition(entry, safe, itemSizePx)
                 if (sizeChanged || previousX != entry.params.x || previousY != entry.params.y) {
                     runCatching { windowManager.updateViewLayout(entry.view, entry.params) }
@@ -574,7 +588,16 @@ class PetOverlayService : Service() {
                 worldViews.firstOrNull { it.world.instanceId == cfg.instanceId }?.let { entry ->
                     entry.world.variantIndex = WorldRegistry.normalizeVariant(cfg.componentId, cfg.variantIndex)
                     entry.world.isHeld = cfg.isHeld
+                    entry.world.isStopped = cfg.isStopped
                     entry.world.scaleMultiplier = WorldRegistry.clampScale(cfg.scaleMultiplier)
+                    val prevSeq = handledWorldRegrowSeqs[cfg.instanceId] ?: cfg.growthResetSeq
+                    if (cfg.growthResetSeq > prevSeq) {
+                        entry.world.growthProgress = WorldRegistry.TREE_INITIAL_GROWTH
+                        entry.world.isStopped = false
+                        entry.world.treeEcosystem?.clearParticlesForReset()
+                        lastSavedWorldGrowths[cfg.instanceId] = WorldRegistry.TREE_INITIAL_GROWTH
+                    }
+                    handledWorldRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
                     val itemSizePx = WorldInstance.resolveItemSizePx(
                         baseSpriteSizePx = baseSpritePx,
                         scaleMultiplier = entry.world.scaleMultiplier,
@@ -595,10 +618,14 @@ class PetOverlayService : Service() {
         }
 
         clearWorldViewsOnly()
+        handledWorldRegrowSeqs.clear()
+        lastSavedWorldGrowths.clear()
         val safe = computeSafeDisplayBounds()
         val baseSpritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
 
         configs.forEachIndexed { idx, cfg ->
+            handledWorldRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
+            lastSavedWorldGrowths[cfg.instanceId] = cfg.growthProgress
             val itemSizePx = WorldInstance.resolveItemSizePx(
                 baseSpriteSizePx = baseSpritePx,
                 scaleMultiplier = cfg.scaleMultiplier,
@@ -1398,6 +1425,7 @@ class PetOverlayService : Service() {
         val safe = computeSafeDisplayBounds()
         val def = WorldRegistry.findComponent(entry.world.componentId)
         val hasMultiVariants = (def?.variantCount ?: 1) > 1
+        val isLivingTree = entry.world.motionType == WorldMotionType.LIVING_TREE
 
         entry.world.isMenuOpen = true
         activeMenuWorld = entry.world
@@ -1418,14 +1446,18 @@ class PetOverlayService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val stateRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
         val sizeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
 
         val minTap = (48 * density).roundToInt()
-        fun addActionText(targetRow: LinearLayout, label: String, textColor: Int, onClick: () -> Unit) {
-            targetRow.addView(TextView(this).apply {
+        fun addActionText(targetRow: LinearLayout, label: String, textColor: Int, onClick: () -> Unit): TextView {
+            val tv = TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
                 minHeight = minTap
@@ -1434,7 +1466,20 @@ class PetOverlayService : Service() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setPadding((8 * density).roundToInt(), 0, (8 * density).roundToInt(), 0)
                 setOnClickListener { onClick() }
-            })
+            }
+            targetRow.addView(tv)
+            return tv
+        }
+
+        fun makeDivider(): View = View(this).apply {
+            setBackgroundColor(Color.parseColor("#353A47"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (1 * density).roundToInt().coerceAtLeast(1)
+            ).apply {
+                leftMargin = (8 * density).roundToInt()
+                rightMargin = (8 * density).roundToInt()
+            }
         }
 
         addActionText(topRow, "Duplicate", Color.parseColor("#E9C46A")) {
@@ -1447,11 +1492,14 @@ class PetOverlayService : Service() {
                 entry.view.invalidate()
             }
         }
-        addActionText(topRow, if (entry.world.isHeld) "Float" else "Hold", Color.WHITE) {
-            val nextHeld = !entry.world.isHeld
-            entry.world.isHeld = nextHeld
-            repository.setWorldInstanceHold(entry.world.instanceId, nextHeld)
-            dismissQuickMenu()
+        if (isLivingTree) {
+            addActionText(topRow, "Regrow", Color.parseColor("#80E5B5")) {
+                entry.world.growthProgress = WorldRegistry.TREE_INITIAL_GROWTH
+                entry.world.isStopped = false
+                entry.world.treeEcosystem?.clearParticlesForReset()
+                repository.resetWorldTreeGrowth(entry.world.instanceId)
+                dismissQuickMenu()
+            }
         }
         addActionText(topRow, "Remove", Color.parseColor("#FF9B9B")) {
             dismissQuickMenu()
@@ -1459,6 +1507,44 @@ class PetOverlayService : Service() {
         }
         addActionText(topRow, "✕", Color.parseColor("#A0A8B8")) {
             dismissQuickMenu()
+        }
+
+        lateinit var stopBtn: TextView
+        stopBtn = addActionText(
+            stateRow,
+            if (entry.world.isStopped) "Start" else "Stop",
+            if (entry.world.isStopped) Color.parseColor("#80E5B5") else Color.parseColor("#FFD580")
+        ) {
+            val nextStopped = !entry.world.isStopped
+            entry.world.isStopped = nextStopped
+            stopBtn.text = if (nextStopped) "Start" else "Stop"
+            stopBtn.setTextColor(if (nextStopped) Color.parseColor("#80E5B5") else Color.parseColor("#FFD580"))
+            repository.setWorldInstanceStopped(entry.world.instanceId, nextStopped)
+            entry.view.invalidate()
+        }
+        lateinit var holdBtn: TextView
+        holdBtn = addActionText(
+            stateRow,
+            if (entry.world.isHeld) "Float" else "Hold",
+            if (entry.world.isHeld) Color.parseColor("#80D8FF") else Color.WHITE
+        ) {
+            val nextHeld = !entry.world.isHeld
+            entry.world.isHeld = nextHeld
+            holdBtn.text = if (nextHeld) "Float" else "Hold"
+            holdBtn.setTextColor(if (nextHeld) Color.parseColor("#80D8FF") else Color.WHITE)
+            repository.setWorldInstanceHold(entry.world.instanceId, nextHeld)
+            entry.view.invalidate()
+        }
+        if (isLivingTree) {
+            val growthPct = (entry.world.growthProgress * 100f).roundToInt().coerceIn(25, 100)
+            stateRow.addView(TextView(this).apply {
+                text = if (growthPct >= 100) "Full Grown" else "Grow $growthPct%"
+                gravity = Gravity.CENTER
+                minHeight = minTap
+                setTextColor(Color.parseColor("#E9C46A"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding((8 * density).roundToInt(), 0, (8 * density).roundToInt(), 0)
+            })
         }
 
         val sizePctTv = TextView(this).apply {
@@ -1490,22 +1576,14 @@ class PetOverlayService : Service() {
             repository.setWorldInstanceScale(entry.world.instanceId, nextScale)
         }
 
-        val divider = View(this).apply {
-            setBackgroundColor(Color.parseColor("#353A47"))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                (1 * density).roundToInt().coerceAtLeast(1)
-            ).apply {
-                leftMargin = (8 * density).roundToInt()
-                rightMargin = (8 * density).roundToInt()
-            }
-        }
         pill.addView(topRow)
-        pill.addView(divider)
+        pill.addView(makeDivider())
+        pill.addView(stateRow)
+        pill.addView(makeDivider())
         pill.addView(sizeRow)
 
-        val estW = (if (hasMultiVariants) 320 else 270) * density
-        val estH = (104 * density).roundToInt()
+        val estW = (if (hasMultiVariants || isLivingTree) 330 else 280) * density
+        val estH = (156 * density).roundToInt()
         val pillW = estW.roundToInt().coerceAtMost(safe.width - (16 * density).roundToInt())
         val itemCenterX = entry.params.x + entry.params.width * 0.5f
         val desiredX = (itemCenterX - pillW * 0.5f).roundToInt()
@@ -1741,19 +1819,43 @@ class PetOverlayService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val targetPx = maxOf(width, height).coerceAtLeast(32)
+            val frameIdx = if (world.componentId == WorldRegistry.ID_BIRDS) world.birdFrameIndex else -1
             val bmp = WorldSpriteCache.getBitmapFrameFastOrQueue(
                 context = context,
                 componentId = world.componentId,
                 variantIndex = world.variantIndex,
-                targetSizePx = targetPx
+                targetSizePx = targetPx,
+                frameIndex = frameIdx
             ) {
                 if (isAttachedToWindow) invalidate()
             }
             if (WorldSpriteCache.isPlaceholder(bmp)) return
 
+            if (world.treeEcosystem != null) {
+                TreeEcosystemCanvasRenderer.draw(
+                    canvas = canvas,
+                    width = width.toFloat(),
+                    height = height.toFloat(),
+                    treeBitmap = bmp,
+                    world = world
+                )
+                return
+            }
+
+            if (world.waterfallState != null) {
+                WaterfallCanvasRenderer.draw(
+                    canvas = canvas,
+                    width = width.toFloat(),
+                    height = height.toFloat(),
+                    waterfallBitmap = bmp,
+                    world = world
+                )
+                return
+            }
+
             val baseSx = width.toFloat() / bmp.width.toFloat()
             val baseSy = height.toFloat() / bmp.height.toFloat()
-            val sx = if (world.facingRight) -baseSx * world.scaleXFactor else baseSx * world.scaleXFactor
+            val sx = if (world.shouldFlipHorizontal) -baseSx * world.scaleXFactor else baseSx * world.scaleXFactor
             val sy = baseSy * world.scaleYFactor
             bitmapPaint.alpha = (world.alpha * 255f).roundToInt().coerceIn(0, 255)
 

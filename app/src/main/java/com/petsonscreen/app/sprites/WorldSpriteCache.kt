@@ -18,9 +18,9 @@ import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 object WorldSpriteCache {
-    private const val MAX_RAW_CACHE_BYTES = 18 * 1024 * 1024
-    private const val MAX_SCALED_CACHE_BYTES = 20 * 1024 * 1024
-    private const val MAX_COMPOSE_CACHE_BYTES = 14 * 1024 * 1024
+    private const val MAX_RAW_CACHE_BYTES = 26 * 1024 * 1024
+    private const val MAX_SCALED_CACHE_BYTES = 26 * 1024 * 1024
+    private const val MAX_COMPOSE_CACHE_BYTES = 20 * 1024 * 1024
 
     private val rawBitmapCache = object : LruCache<String, Bitmap>(MAX_RAW_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
@@ -37,6 +37,7 @@ object WorldSpriteCache {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val inFlightWaiters = ConcurrentHashMap<String, CopyOnWriteArrayList<() -> Unit>>()
+    private val sequencePreloadDone = ConcurrentHashMap<String, Boolean>()
 
     private val placeholderBitmap: Bitmap by lazy {
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
@@ -58,6 +59,23 @@ object WorldSpriteCache {
         composeCache.evictAll()
         scaledBitmapCache.trimToSize(MAX_SCALED_CACHE_BYTES / 2)
         rawBitmapCache.trimToSize(MAX_RAW_CACHE_BYTES / 2)
+        sequencePreloadDone.clear()
+    }
+
+    private fun resolveFramePath(componentId: String, variantIndex: Int, frameIndex: Int): String {
+        return if (componentId == WorldRegistry.ID_BIRDS && frameIndex in 0 until WorldRegistry.BIRD_ANIM_FRAME_COUNT) {
+            WorldRegistry.birdFrameAssetPath(variantIndex, frameIndex)
+        } else {
+            WorldRegistry.assetPath(componentId, variantIndex)
+        }
+    }
+
+    private fun resolveRawKey(componentId: String, variantIndex: Int, frameIndex: Int): String {
+        return if (componentId == WorldRegistry.ID_BIRDS && frameIndex in 0 until WorldRegistry.BIRD_ANIM_FRAME_COUNT) {
+            "${componentId}_${variantIndex}_f$frameIndex"
+        } else {
+            "${componentId}_$variantIndex"
+        }
     }
 
     fun getComposeFrameFastOrQueue(
@@ -65,16 +83,25 @@ object WorldSpriteCache {
         componentId: String,
         variantIndex: Int,
         targetSizePx: Int = 256,
+        frameIndex: Int = -1,
         onReady: () -> Unit
     ): ImageBitmap {
         val safeIdx = WorldRegistry.normalizeVariant(componentId, variantIndex)
+        val safeFrame = if (componentId == WorldRegistry.ID_BIRDS && frameIndex >= 0) {
+            ((frameIndex % WorldRegistry.BIRD_ANIM_FRAME_COUNT) + WorldRegistry.BIRD_ANIM_FRAME_COUNT) % WorldRegistry.BIRD_ANIM_FRAME_COUNT
+        } else {
+            -1
+        }
         val bucket = resolveScaleBucket(targetSizePx)
-        val key = "${componentId}_${safeIdx}_$bucket"
+        val rawKey = resolveRawKey(componentId, safeIdx, safeFrame)
+        val key = "${rawKey}_$bucket"
         synchronized(composeCache) {
             composeCache.get(key)?.let { return it }
         }
         val appCtx = context.applicationContext
-        val rawKey = "${componentId}_$safeIdx"
+        if (safeFrame >= 0) {
+            preloadBirdSequenceIfNeeded(appCtx, safeIdx, bucket, composeMode = true)
+        }
         val cachedRaw = rawBitmapCache.get(rawKey)
         if (cachedRaw != null) {
             if (bucket >= maxOf(cachedRaw.width, cachedRaw.height)) {
@@ -83,21 +110,24 @@ object WorldSpriteCache {
                 return img
             }
             enqueueAsync("wc_$key", onReady) {
-                val scaled = getBitmapFrame(appCtx, componentId, safeIdx, bucket)
+                val scaled = getBitmapFrame(appCtx, componentId, safeIdx, safeFrame, bucket)
                 val img = scaled.asImageBitmap()
                 synchronized(composeCache) { composeCache.put(key, img) }
             }
             return cachedRaw.asImageBitmap()
         }
         enqueueAsync("wc_$key", onReady) {
-            val raw = getRawBitmap(appCtx, componentId, safeIdx)
+            val raw = getRawBitmap(appCtx, componentId, safeIdx, safeFrame)
             val scaled = if (bucket >= maxOf(raw.width, raw.height)) {
                 raw
             } else {
-                getBitmapFrame(appCtx, componentId, safeIdx, bucket)
+                getBitmapFrame(appCtx, componentId, safeIdx, safeFrame, bucket)
             }
             val img = scaled.asImageBitmap()
             synchronized(composeCache) { composeCache.put(key, img) }
+        }
+        if (safeFrame >= 0) {
+            findNearestCachedComposeFrame(safeIdx, safeFrame, bucket)?.let { return it }
         }
         return placeholderImageBitmap
     }
@@ -107,47 +137,116 @@ object WorldSpriteCache {
         componentId: String,
         variantIndex: Int,
         targetSizePx: Int,
+        frameIndex: Int = -1,
         onReady: () -> Unit
     ): Bitmap {
         val safeIdx = WorldRegistry.normalizeVariant(componentId, variantIndex)
+        val safeFrame = if (componentId == WorldRegistry.ID_BIRDS && frameIndex >= 0) {
+            ((frameIndex % WorldRegistry.BIRD_ANIM_FRAME_COUNT) + WorldRegistry.BIRD_ANIM_FRAME_COUNT) % WorldRegistry.BIRD_ANIM_FRAME_COUNT
+        } else {
+            -1
+        }
         val appCtx = context.applicationContext
-        val rawKey = "${componentId}_$safeIdx"
+        val rawKey = resolveRawKey(componentId, safeIdx, safeFrame)
         if (targetSizePx <= 0) {
             rawBitmapCache.get(rawKey)?.let { return it }
             enqueueAsync("wr_$rawKey", onReady) {
-                getRawBitmap(appCtx, componentId, safeIdx)
+                getRawBitmap(appCtx, componentId, safeIdx, safeFrame)
+            }
+            if (safeFrame >= 0) {
+                findNearestCachedRawBitmap(safeIdx, safeFrame)?.let { return it }
             }
             return placeholderBitmap
         }
         val bucket = resolveScaleBucket(targetSizePx)
-        val key = "${componentId}_${safeIdx}_$bucket"
+        val key = "${rawKey}_$bucket"
         scaledBitmapCache.get(key)?.let { return it }
+        if (safeFrame >= 0) {
+            preloadBirdSequenceIfNeeded(appCtx, safeIdx, bucket, composeMode = false)
+        }
         val cachedRaw = rawBitmapCache.get(rawKey)
         if (cachedRaw != null) {
             if (bucket >= maxOf(cachedRaw.width, cachedRaw.height)) return cachedRaw
             enqueueAsync("wb_$key", onReady) {
-                getBitmapFrame(appCtx, componentId, safeIdx, bucket)
+                getBitmapFrame(appCtx, componentId, safeIdx, safeFrame, bucket)
             }
             return cachedRaw
         }
         enqueueAsync("wb_$key", onReady) {
-            val raw = getRawBitmap(appCtx, componentId, safeIdx)
+            val raw = getRawBitmap(appCtx, componentId, safeIdx, safeFrame)
             if (bucket < maxOf(raw.width, raw.height)) {
-                getBitmapFrame(appCtx, componentId, safeIdx, bucket)
+                getBitmapFrame(appCtx, componentId, safeIdx, safeFrame, bucket)
             }
         }
+        if (safeFrame >= 0) {
+            findNearestCachedBitmapFrame(safeIdx, safeFrame, bucket)?.let { return it }
+        }
         return placeholderBitmap
+    }
+
+    private fun preloadBirdSequenceIfNeeded(
+        appCtx: Context,
+        variantIndex: Int,
+        bucket: Int,
+        composeMode: Boolean
+    ) {
+        val seqKey = "${variantIndex}_${bucket}_$composeMode"
+        if (sequencePreloadDone.putIfAbsent(seqKey, true) != null) return
+        decodeExecutor.execute {
+            for (f in 0 until WorldRegistry.BIRD_ANIM_FRAME_COUNT) {
+                val frame = getBitmapFrame(appCtx, WorldRegistry.ID_BIRDS, variantIndex, f, bucket)
+                if (composeMode && frame !== placeholderBitmap) {
+                    val key = "${resolveRawKey(WorldRegistry.ID_BIRDS, variantIndex, f)}_$bucket"
+                    synchronized(composeCache) {
+                        if (composeCache.get(key) == null) {
+                            composeCache.put(key, frame.asImageBitmap())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun findNearestCachedComposeFrame(variantIndex: Int, frameIndex: Int, bucket: Int): ImageBitmap? {
+        synchronized(composeCache) {
+            for (offset in 1 until WorldRegistry.BIRD_ANIM_FRAME_COUNT) {
+                val prev = (frameIndex - offset + WorldRegistry.BIRD_ANIM_FRAME_COUNT) % WorldRegistry.BIRD_ANIM_FRAME_COUNT
+                val key = "${resolveRawKey(WorldRegistry.ID_BIRDS, variantIndex, prev)}_$bucket"
+                composeCache.get(key)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun findNearestCachedBitmapFrame(variantIndex: Int, frameIndex: Int, bucket: Int): Bitmap? {
+        for (offset in 1 until WorldRegistry.BIRD_ANIM_FRAME_COUNT) {
+            val prev = (frameIndex - offset + WorldRegistry.BIRD_ANIM_FRAME_COUNT) % WorldRegistry.BIRD_ANIM_FRAME_COUNT
+            val rawKey = resolveRawKey(WorldRegistry.ID_BIRDS, variantIndex, prev)
+            scaledBitmapCache.get("${rawKey}_$bucket")?.let { return it }
+            rawBitmapCache.get(rawKey)?.let { return it }
+        }
+        return null
+    }
+
+    private fun findNearestCachedRawBitmap(variantIndex: Int, frameIndex: Int): Bitmap? {
+        for (offset in 1 until WorldRegistry.BIRD_ANIM_FRAME_COUNT) {
+            val prev = (frameIndex - offset + WorldRegistry.BIRD_ANIM_FRAME_COUNT) % WorldRegistry.BIRD_ANIM_FRAME_COUNT
+            rawBitmapCache.get(resolveRawKey(WorldRegistry.ID_BIRDS, variantIndex, prev))?.let { return it }
+        }
+        return null
     }
 
     private fun getBitmapFrame(
         context: Context,
         componentId: String,
         variantIndex: Int,
+        frameIndex: Int,
         bucket: Int
     ): Bitmap {
-        val key = "${componentId}_${variantIndex}_$bucket"
+        val rawKey = resolveRawKey(componentId, variantIndex, frameIndex)
+        val key = "${rawKey}_$bucket"
         scaledBitmapCache.get(key)?.let { return it }
-        val raw = getRawBitmap(context, componentId, variantIndex)
+        val raw = getRawBitmap(context, componentId, variantIndex, frameIndex)
         val rawMax = maxOf(raw.width, raw.height)
         if (bucket >= rawMax) return raw
         val scaled = downscaleSmooth(raw, bucket)
@@ -157,10 +256,15 @@ object WorldSpriteCache {
         return scaled
     }
 
-    private fun getRawBitmap(context: Context, componentId: String, variantIndex: Int): Bitmap {
-        val key = "${componentId}_$variantIndex"
+    private fun getRawBitmap(
+        context: Context,
+        componentId: String,
+        variantIndex: Int,
+        frameIndex: Int
+    ): Bitmap {
+        val key = resolveRawKey(componentId, variantIndex, frameIndex)
         rawBitmapCache.get(key)?.let { return it }
-        val path = WorldRegistry.assetPath(componentId, variantIndex)
+        val path = resolveFramePath(componentId, variantIndex, frameIndex)
         val opts = BitmapFactory.Options().apply {
             inScaled = false
             inPreferredConfig = Bitmap.Config.ARGB_8888

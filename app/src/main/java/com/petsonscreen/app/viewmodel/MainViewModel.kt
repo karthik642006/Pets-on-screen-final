@@ -407,6 +407,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.setWorldInstanceHold(instanceId, isHeld)
     }
 
+    fun setWorldInstanceStopped(instanceId: String, isStopped: Boolean) {
+        repository.setWorldInstanceStopped(instanceId, isStopped)
+    }
+
+    fun setWorldInstanceGrowth(instanceId: String, growthProgress: Float) {
+        repository.setWorldInstanceGrowth(instanceId, growthProgress)
+    }
+
+    fun resetWorldTreeGrowth(instanceId: String) {
+        repository.resetWorldTreeGrowth(instanceId)
+    }
+
     fun setWorldInstanceScale(instanceId: String, scaleMultiplier: Float) {
         repository.setWorldInstanceScale(instanceId, scaleMultiplier)
     }

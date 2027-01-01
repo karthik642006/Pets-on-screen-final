@@ -16,8 +16,20 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Preserve enum names used with valueOf() in SharedPreferences persistence
+# Preserve enum names used with valueOf() or serialized state
 -keepclassmembers enum com.petsonscreen.app.model.PetCommandAction {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+-keepclassmembers enum com.petsonscreen.app.model.WorldMotionType {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+-keepclassmembers enum com.petsonscreen.app.model.TreeLeafShape {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+-keepclassmembers enum com.petsonscreen.app.emote.* {
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }

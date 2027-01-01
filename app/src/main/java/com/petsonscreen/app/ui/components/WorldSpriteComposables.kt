@@ -29,7 +29,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
@@ -58,8 +63,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -74,7 +81,10 @@ import com.petsonscreen.app.engine.TICK_MS
 import com.petsonscreen.app.engine.WorldInstance
 import com.petsonscreen.app.model.WorldComponentDef
 import com.petsonscreen.app.model.WorldInstanceConfig
+import com.petsonscreen.app.model.WorldMotionType
 import com.petsonscreen.app.model.WorldRegistry
+import com.petsonscreen.app.sprites.TreeEcosystemCanvasRenderer
+import com.petsonscreen.app.sprites.WaterfallCanvasRenderer
 import com.petsonscreen.app.sprites.WorldSpriteCache
 import com.petsonscreen.app.ui.theme.CleanSansFamily
 import com.petsonscreen.app.ui.theme.PetButton
@@ -84,6 +94,7 @@ import com.petsonscreen.app.ui.theme.PetTextButton
 import com.petsonscreen.app.ui.theme.TabularNumberStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -92,6 +103,7 @@ fun WorldSpriteFrame(
     componentId: String,
     variantIndex: Int,
     facingRight: Boolean = false,
+    frameIndex: Int = -1,
     modifier: Modifier = Modifier,
     targetSizePx: Int = 256,
     scaleXFactor: Float = 1f,
@@ -100,13 +112,14 @@ fun WorldSpriteFrame(
     alpha: Float = 1f
 ) {
     val context = LocalContext.current
-    var cacheVersion by remember(componentId, variantIndex, targetSizePx) { mutableIntStateOf(0) }
-    val imageBitmap = remember(componentId, variantIndex, targetSizePx, cacheVersion) {
+    var cacheVersion by remember(componentId, variantIndex, targetSizePx, frameIndex) { mutableIntStateOf(0) }
+    val imageBitmap = remember(componentId, variantIndex, targetSizePx, frameIndex, cacheVersion) {
         WorldSpriteCache.getComposeFrameFastOrQueue(
             context = context,
             componentId = componentId,
             variantIndex = variantIndex,
-            targetSizePx = targetSizePx
+            targetSizePx = targetSizePx,
+            frameIndex = frameIndex
         ) {
             cacheVersion++
         }
@@ -142,6 +155,82 @@ fun WorldSpriteFrame(
 }
 
 @Composable
+fun LivingTreeSpriteCanvas(
+    world: WorldInstance,
+    tickSignal: Int,
+    targetSizePx: Int,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var cacheVersion by remember(world.componentId, world.variantIndex, targetSizePx) {
+        mutableIntStateOf(0)
+    }
+    val treeBitmap = remember(world.componentId, world.variantIndex, targetSizePx, cacheVersion) {
+        WorldSpriteCache.getBitmapFrameFastOrQueue(
+            context = context,
+            componentId = world.componentId,
+            variantIndex = world.variantIndex,
+            targetSizePx = targetSizePx
+        ) {
+            cacheVersion++
+        }
+    }
+    Canvas(modifier = modifier) {
+        val tickRead = tickSignal
+        val verRead = cacheVersion
+        if (tickRead >= 0 && verRead >= 0 && !WorldSpriteCache.isPlaceholder(treeBitmap)) {
+            drawIntoCanvas { canvas ->
+                TreeEcosystemCanvasRenderer.draw(
+                    canvas = canvas.nativeCanvas,
+                    width = size.width,
+                    height = size.height,
+                    treeBitmap = treeBitmap,
+                    world = world
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LivingWaterfallSpriteCanvas(
+    world: WorldInstance,
+    tickSignal: Int,
+    targetSizePx: Int,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var cacheVersion by remember(world.componentId, world.variantIndex, targetSizePx) {
+        mutableIntStateOf(0)
+    }
+    val waterfallBitmap = remember(world.componentId, world.variantIndex, targetSizePx, cacheVersion) {
+        WorldSpriteCache.getBitmapFrameFastOrQueue(
+            context = context,
+            componentId = world.componentId,
+            variantIndex = world.variantIndex,
+            targetSizePx = targetSizePx
+        ) {
+            cacheVersion++
+        }
+    }
+    Canvas(modifier = modifier) {
+        val tickRead = tickSignal
+        val verRead = cacheVersion
+        if (tickRead >= 0 && verRead >= 0 && !WorldSpriteCache.isPlaceholder(waterfallBitmap)) {
+            drawIntoCanvas { canvas ->
+                WaterfallCanvasRenderer.draw(
+                    canvas = canvas.nativeCanvas,
+                    width = size.width,
+                    height = size.height,
+                    waterfallBitmap = waterfallBitmap,
+                    world = world
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun WorldStageOverlayLayer(
     worldConfigs: List<WorldInstanceConfig>,
     baseSpritePx: Float,
@@ -152,6 +241,9 @@ fun WorldStageOverlayLayer(
     onDuplicateWorld: (String) -> Unit = {},
     onCycleVariant: (String) -> Unit = {},
     onToggleHold: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleStopped: (String, Boolean) -> Unit = { _, _ -> },
+    onResetTreeGrowth: (String) -> Unit = {},
+    onUpdateGrowth: (String, Float) -> Unit = { _, _ -> },
     onAdjustScale: (String, Float) -> Unit = { _, _ -> },
     onRemoveWorld: (String) -> Unit = {},
     onUpdatePosition: (String, Float, Float) -> Unit = { _, _, _ -> }
@@ -161,6 +253,8 @@ fun WorldStageOverlayLayer(
     val tapSlopPx = with(density) { 6.dp.toPx() }.coerceAtLeast(6f)
 
     val worldIdsKey = worldConfigs.map { it.instanceId }
+    val handledRegrowSeqs = remember { mutableStateMapOf<String, Long>() }
+    val lastSavedGrowths = remember { mutableStateMapOf<String, Float>() }
     val instances = remember(worldIdsKey) {
         mutableStateListOf<WorldInstance>().apply {
             worldConfigs.forEachIndexed { idx, cfg ->
@@ -170,6 +264,8 @@ fun WorldStageOverlayLayer(
                     stageWidth = stageWidthPx,
                     stageHeight = stageHeightPx
                 )
+                handledRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
+                lastSavedGrowths[cfg.instanceId] = cfg.growthProgress
                 add(
                     WorldInstance(
                         config = cfg,
@@ -183,13 +279,22 @@ fun WorldStageOverlayLayer(
         }
     }
 
-    // Keep live variant/hold/scale sync without recreating instances so movement stays smooth
+    // Keep live variant/hold/stop/scale/regrow sync without recreating instances so movement stays smooth
     LaunchedEffect(worldConfigs) {
         worldConfigs.forEach { cfg ->
             instances.firstOrNull { it.instanceId == cfg.instanceId }?.let { inst ->
                 inst.variantIndex = WorldRegistry.normalizeVariant(cfg.componentId, cfg.variantIndex)
                 inst.isHeld = cfg.isHeld
+                inst.isStopped = cfg.isStopped
                 inst.scaleMultiplier = WorldRegistry.clampScale(cfg.scaleMultiplier)
+                val prevSeq = handledRegrowSeqs[cfg.instanceId] ?: cfg.growthResetSeq
+                if (cfg.growthResetSeq > prevSeq) {
+                    inst.growthProgress = WorldRegistry.TREE_INITIAL_GROWTH
+                    inst.isStopped = false
+                    inst.treeEcosystem?.clearParticlesForReset()
+                    lastSavedGrowths[cfg.instanceId] = WorldRegistry.TREE_INITIAL_GROWTH
+                }
+                handledRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
             }
         }
     }
@@ -216,6 +321,14 @@ fun WorldStageOverlayLayer(
                     baseSpritePx, inst.scaleMultiplier, stageWidthPx, stageHeightPx
                 )
                 inst.tick(stageWidthPx, stageHeightPx, sizePx, speed)
+                if (inst.motionType == WorldMotionType.LIVING_TREE) {
+                    val saved = lastSavedGrowths[inst.instanceId] ?: inst.growthProgress
+                    val hitFull = inst.growthProgress >= 0.999f && saved < 0.999f
+                    if (hitFull || abs(inst.growthProgress - saved) >= 0.08f) {
+                        lastSavedGrowths[inst.instanceId] = inst.growthProgress
+                        onUpdateGrowth(inst.instanceId, inst.growthProgress)
+                    }
+                }
             }
             tickCounter++
             delay(TICK_MS)
@@ -280,17 +393,34 @@ fun WorldStageOverlayLayer(
                         }
                     )
             ) {
-                WorldSpriteFrame(
-                    componentId = inst.componentId,
-                    variantIndex = inst.variantIndex,
-                    facingRight = inst.facingRight,
-                    targetSizePx = itemSizePx.roundToInt().coerceAtLeast(32),
-                    scaleXFactor = inst.scaleXFactor,
-                    scaleYFactor = inst.scaleYFactor,
-                    rotationDeg = inst.rotationDeg,
-                    alpha = inst.alpha,
-                    modifier = Modifier.fillMaxSize()
-                )
+                if (inst.motionType == WorldMotionType.LIVING_TREE && inst.treeEcosystem != null) {
+                    LivingTreeSpriteCanvas(
+                        world = inst,
+                        tickSignal = currentTick,
+                        targetSizePx = itemSizePx.roundToInt().coerceAtLeast(64),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (inst.motionType == WorldMotionType.WATERFALL && inst.waterfallState != null) {
+                    LivingWaterfallSpriteCanvas(
+                        world = inst,
+                        tickSignal = currentTick,
+                        targetSizePx = itemSizePx.roundToInt().coerceAtLeast(64),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    WorldSpriteFrame(
+                        componentId = inst.componentId,
+                        variantIndex = inst.variantIndex,
+                        facingRight = inst.shouldFlipHorizontal,
+                        frameIndex = if (inst.componentId == WorldRegistry.ID_BIRDS) inst.birdFrameIndex else -1,
+                        targetSizePx = itemSizePx.roundToInt().coerceAtLeast(32),
+                        scaleXFactor = inst.scaleXFactor,
+                        scaleYFactor = inst.scaleYFactor,
+                        rotationDeg = inst.rotationDeg,
+                        alpha = inst.alpha,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
 
@@ -299,11 +429,12 @@ fun WorldStageOverlayLayer(
             if (target != null) {
                 val def = WorldRegistry.findComponent(target.componentId)
                 val hasMultiVariants = (def?.variantCount ?: 1) > 1
+                val isLivingTree = target.motionType == WorldMotionType.LIVING_TREE
                 val itemSizePx = WorldInstance.resolveItemSizePx(
                     baseSpritePx, target.scaleMultiplier, stageWidthPx, stageHeightPx
                 )
-                val menuWidthPx = with(density) { 290.dp.toPx() }
-                val menuHeightPx = with(density) { 104.dp.toPx() }
+                val menuWidthPx = with(density) { 312.dp.toPx() }
+                val menuHeightPx = with(density) { 154.dp.toPx() }
                 val menuX = (target.x + itemSizePx * 0.5f - menuWidthPx * 0.5f)
                     .coerceIn(12f, (stageWidthPx - menuWidthPx - 12f).coerceAtLeast(12f))
                 val menuY = if (target.y > stageHeightPx * 0.35f) {
@@ -349,19 +480,19 @@ fun WorldStageOverlayLayer(
                                     onCycleVariant(target.instanceId)
                                 }
                             }
-                            VerticalDivider(
-                                modifier = Modifier.height(18.dp),
-                                thickness = 1.dp,
-                                color = Color(0xFF353A47)
-                            )
-                            WorldQuickActionPill(
-                                if (target.isHeld) "Float" else "Hold",
-                                Color.White
-                            ) {
-                                val nextHeld = !target.isHeld
-                                target.isHeld = nextHeld
-                                onToggleHold(target.instanceId, nextHeld)
-                                activeWorldMenuId = null
+                            if (isLivingTree) {
+                                VerticalDivider(
+                                    modifier = Modifier.height(18.dp),
+                                    thickness = 1.dp,
+                                    color = Color(0xFF353A47)
+                                )
+                                WorldQuickActionPill("Regrow", Color(0xFF80E5B5)) {
+                                    target.growthProgress = WorldRegistry.TREE_INITIAL_GROWTH
+                                    target.isStopped = false
+                                    target.treeEcosystem?.clearParticlesForReset()
+                                    onResetTreeGrowth(target.instanceId)
+                                    activeWorldMenuId = null
+                                }
                             }
                             VerticalDivider(
                                 modifier = Modifier.height(18.dp),
@@ -371,6 +502,55 @@ fun WorldStageOverlayLayer(
                             WorldQuickActionPill("Remove", Color(0xFFFF9B9B)) {
                                 activeWorldMenuId = null
                                 onRemoveWorld(target.instanceId)
+                            }
+                        }
+
+                        HorizontalDivider(
+                            color = Color(0xFF353A47),
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            WorldQuickActionPill(
+                                label = if (target.isStopped) "Start" else "Stop",
+                                textColor = if (target.isStopped) Color(0xFF80E5B5) else Color(0xFFFFD580)
+                            ) {
+                                val nextStopped = !target.isStopped
+                                target.isStopped = nextStopped
+                                onToggleStopped(target.instanceId, nextStopped)
+                            }
+                            VerticalDivider(
+                                modifier = Modifier.height(18.dp),
+                                thickness = 1.dp,
+                                color = Color(0xFF353A47)
+                            )
+                            WorldQuickActionPill(
+                                label = if (target.isHeld) "Float" else "Hold",
+                                textColor = if (target.isHeld) Color(0xFF80D8FF) else Color.White
+                            ) {
+                                val nextHeld = !target.isHeld
+                                target.isHeld = nextHeld
+                                onToggleHold(target.instanceId, nextHeld)
+                            }
+                            if (isLivingTree) {
+                                VerticalDivider(
+                                    modifier = Modifier.height(18.dp),
+                                    thickness = 1.dp,
+                                    color = Color(0xFF353A47)
+                                )
+                                val growthPct = (target.growthProgress * 100f).roundToInt().coerceIn(25, 100)
+                                Text(
+                                    text = if (growthPct >= 100) "Full Grown" else "Grow $growthPct%",
+                                    color = PetColors.ChampagneGold,
+                                    fontFamily = CleanSansFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                )
                             }
                         }
 
@@ -445,6 +625,9 @@ fun WorldSectionContent(
     onDuplicateWorldInstance: (instanceId: String) -> Unit,
     onCycleWorldInstanceVariant: (instanceId: String) -> Unit,
     onSetWorldInstanceVariant: (instanceId: String, variantIndex: Int) -> Unit,
+    onToggleWorldInstanceHold: (instanceId: String, isHeld: Boolean) -> Unit,
+    onToggleWorldInstanceStopped: (instanceId: String, isStopped: Boolean) -> Unit,
+    onResetWorldTreeGrowth: (instanceId: String) -> Unit,
     onSetWorldInstanceScale: (instanceId: String, scaleMultiplier: Float) -> Unit,
     onAdjustWorldInstanceScale: (instanceId: String, deltaMultiplier: Float) -> Unit,
     onAdjustWorldComponentScale: (componentId: String, deltaMultiplier: Float) -> Unit,
@@ -700,7 +883,7 @@ fun WorldSectionContent(
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = "Tap Add above to place Clouds, Butterflies, Stars, Sun, or Moon — and resize or duplicate as many copies as you like.",
+                    text = "Tap Add above to place Clouds, Butterflies, Birds, Stars, Sun, Moon, Living Trees, or Waterfalls — and control, resize, or duplicate them.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -813,6 +996,136 @@ fun WorldSectionContent(
                                     tint = PetColors.DestructiveRed,
                                     modifier = Modifier.size(20.dp)
                                 )
+                            }
+                        }
+
+                        HorizontalDivider(color = PetColors.ChampagneBorder, thickness = 1.dp)
+
+                        // Stop / Hold / Regrow controls
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val isTree = def.id == WorldRegistry.ID_TREES
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (instance.isStopped) PetColors.ObsidianInk else PetColors.CardSurface,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        1.dp,
+                                        if (instance.isStopped) PetColors.ObsidianInk else PetColors.HairlineBorder,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        onToggleWorldInstanceStopped(instance.instanceId, !instance.isStopped)
+                                    }
+                                    .testTag("world_stop_${instance.instanceId}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (instance.isStopped) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                        contentDescription = if (instance.isStopped) "Resume ${def.name}" else "Stop ${def.name}",
+                                        tint = if (instance.isStopped) Color.White else PetColors.ObsidianInk,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (instance.isStopped) "Resume" else "Stop",
+                                        fontFamily = CleanSansFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = if (instance.isStopped) Color.White else PetColors.ObsidianInk
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (instance.isHeld) PetColors.ObsidianInk else PetColors.CardSurface,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        1.dp,
+                                        if (instance.isHeld) PetColors.ObsidianInk else PetColors.HairlineBorder,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        onToggleWorldInstanceHold(instance.instanceId, !instance.isHeld)
+                                    }
+                                    .testTag("world_hold_${instance.instanceId}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (instance.isHeld) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                        contentDescription = if (instance.isHeld) "Release ${def.name}" else "Hold ${def.name}",
+                                        tint = if (instance.isHeld) PetColors.ChampagneGold else PetColors.ObsidianInk,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (instance.isHeld) "Held" else "Hold",
+                                        fontFamily = CleanSansFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = if (instance.isHeld) Color.White else PetColors.ObsidianInk
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            if (isTree) {
+                                val growthPct = (instance.growthProgress * 100f).roundToInt().coerceIn(25, 100)
+                                Text(
+                                    text = if (growthPct >= 100) "Full Grown" else "$growthPct% Grown",
+                                    style = TabularNumberStyle.copy(
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PetColors.GoldInk
+                                    )
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = PetColors.CardSurface,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, PetColors.ChampagneBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onResetWorldTreeGrowth(instance.instanceId)
+                                        }
+                                        .testTag("world_regrow_${instance.instanceId}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Refresh,
+                                            contentDescription = "Regrow ${def.name} #$copyIndex",
+                                            tint = PetColors.GoldInk,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Regrow",
+                                            fontFamily = CleanSansFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = PetColors.GoldInk
+                                        )
+                                    }
+                                }
                             }
                         }
 

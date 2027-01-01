@@ -313,6 +313,62 @@ class PetPreferencesRepository private constructor(context: Context) {
         reload()
     }
 
+    fun setWorldInstanceStopped(instanceId: String, isStopped: Boolean) {
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.instanceId == instanceId && item.isStopped != isStopped) {
+                changed = true
+                item.copy(isStopped = isStopped)
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
+    fun setWorldInstanceGrowth(instanceId: String, growthProgress: Float) {
+        val clamped = growthProgress.coerceIn(WorldRegistry.TREE_INITIAL_GROWTH, 1.0f)
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.instanceId == instanceId &&
+                item.componentId == WorldRegistry.ID_TREES &&
+                kotlin.math.abs(item.growthProgress - clamped) > 0.005f
+            ) {
+                changed = true
+                item.copy(growthProgress = clamped)
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
+    fun resetWorldTreeGrowth(instanceId: String) {
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.instanceId == instanceId && item.componentId == WorldRegistry.ID_TREES) {
+                changed = true
+                item.copy(
+                    growthProgress = WorldRegistry.TREE_INITIAL_GROWTH,
+                    isStopped = false,
+                    growthResetSeq = item.growthResetSeq + 1L
+                )
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
     fun setWorldInstanceScale(instanceId: String, scaleMultiplier: Float) {
         val clamped = WorldRegistry.clampScale(scaleMultiplier)
         val current = _state.value.worldInstances
@@ -668,6 +724,16 @@ class PetPreferencesRepository private constructor(context: Context) {
                     val compId = obj.optString("componentId", "")
                     if (WorldRegistry.findComponent(compId) != null) {
                         val variant = obj.optInt("variantIndex", 0)
+                        val defaultGrowth = if (compId == WorldRegistry.ID_TREES) {
+                            WorldRegistry.TREE_INITIAL_GROWTH.toDouble()
+                        } else {
+                            1.0
+                        }
+                        val minGrowth = if (compId == WorldRegistry.ID_TREES) {
+                            WorldRegistry.TREE_INITIAL_GROWTH
+                        } else {
+                            1.0f
+                        }
                         add(
                             WorldInstanceConfig(
                                 instanceId = obj.optString("instanceId")
@@ -679,7 +745,12 @@ class PetPreferencesRepository private constructor(context: Context) {
                                 ),
                                 xFrac = obj.optDouble("xFrac", -1.0).toFloat(),
                                 yFrac = obj.optDouble("yFrac", -1.0).toFloat(),
-                                isHeld = obj.optBoolean("isHeld", false)
+                                isHeld = obj.optBoolean("isHeld", false),
+                                isStopped = obj.optBoolean("isStopped", false),
+                                growthProgress = obj.optDouble("growthProgress", defaultGrowth)
+                                    .toFloat()
+                                    .coerceIn(minGrowth, 1.0f),
+                                growthResetSeq = obj.optLong("growthResetSeq", 0L)
                             )
                         )
                     }
@@ -699,6 +770,9 @@ class PetPreferencesRepository private constructor(context: Context) {
                 put("xFrac", item.xFrac.toDouble())
                 put("yFrac", item.yFrac.toDouble())
                 put("isHeld", item.isHeld)
+                put("isStopped", item.isStopped)
+                put("growthProgress", item.growthProgress.toDouble())
+                put("growthResetSeq", item.growthResetSeq)
             })
         }
         return arr.toString()

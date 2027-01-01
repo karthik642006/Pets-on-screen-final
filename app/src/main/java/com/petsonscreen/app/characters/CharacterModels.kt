@@ -1,0 +1,422 @@
+package com.petsonscreen.app.characters
+
+enum class CharacterAnimState {
+    IDLE,
+    WALKING,
+    RUNNING,
+    OBSERVING,
+    INTERACTING,
+    SPECIAL_ACTION,
+    SITTING,
+    SLEEPING,
+    JUMPING,
+    DANCING,
+    CELEBRATING,
+    WAVING,
+    HELD,
+    DRAGGED
+}
+
+enum class CharacterEmotion {
+    NEUTRAL,
+    HAPPY,
+    SURPRISED,
+    SAD,
+    EXCITED,
+    SLEEPY,
+    SINGING
+}
+
+enum class CharacterSfxKind {
+    FOOTSTEP,
+    JUMP_LAND,
+    HAMMER_SLAM,
+    MAGIC_CAST,
+    ROYAL_FANFARE,
+    OCEAN_SPLASH,
+    ARROW_TWANG,
+    LANTERN_CHIME,
+    SPEAR_SWISH,
+    HARP_CHORD,
+    CAMERA_SHUTTER,
+    GIGGLE,
+    SLEEP_YAWN
+}
+
+enum class CharacterPropMode {
+    NONE,
+    THRONE,
+    PORTAL,
+    WATERING,
+    BINOCULARS
+}
+
+data class CharacterPersonalityProfile(
+    val variantIndex: Int,
+    val name: String,
+    val gender: String,
+    val roleTitle: String,
+    val walkSpeedPx: Float,
+    val runSpeedPx: Float,
+    val sleepAfterSec: Float,
+    val signatureSfx: CharacterSfxKind,
+    val danceStyleName: String,
+    val voicePitch: Float,
+    val voiceRate: Float,
+    val greetPhrases: List<String>,
+    val tapPhrases: List<String>,
+    val specialPhrases: List<String>,
+    val peerPhrases: List<String>,
+    val dragPhrases: List<String>,
+    val sleepPhrases: List<String>,
+    val sitChance: Float = 0.14f,
+    val danceChance: Float = 0.16f,
+    val runChance: Float = 0.16f,
+    val observeChance: Float = 0.18f,
+    val interactChance: Float = 0.16f
+)
+
+data class CharacterRigPartMeta(
+    val boundsLeft: Float,
+    val boundsTop: Float,
+    val boundsRight: Float,
+    val boundsBottom: Float,
+    val pivotX: Float,
+    val pivotY: Float
+)
+
+data class CharacterRigMeta(
+    val id: Int,
+    val name: String,
+    val gender: String,
+    val hasGlasses: Boolean,
+    val defaultClosedEyes: Boolean,
+    val hasSkirt: Boolean,
+    val eyeLeftX: Float,
+    val eyeLeftY: Float,
+    val eyeRightX: Float,
+    val eyeRightY: Float,
+    val eyeRadiusFrac: Float,
+    val mouthX: Float,
+    val mouthY: Float,
+    val skinRgb: Int,
+    val irisRgb: Int,
+    val parts: Map<String, CharacterRigPartMeta>
+)
+
+data class CharacterSkeletalPose(
+    val bodyBobYFrac: Float = 0f,
+    val hopYFrac: Float = 0f,
+    val bodyTiltDeg: Float = 0f,
+    val scaleX: Float = 1f,
+    val scaleY: Float = 1f,
+    val headAngleDeg: Float = 0f,
+    val headOffsetYFrac: Float = 0f,
+    val torsoAngleDeg: Float = 0f,
+    val armLAngleDeg: Float = 0f,
+    val armLOffsetXFrac: Float = 0f,
+    val armLOffsetYFrac: Float = 0f,
+    val armRAngleDeg: Float = 0f,
+    val armROffsetXFrac: Float = 0f,
+    val armROffsetYFrac: Float = 0f,
+    val legLAngleDeg: Float = 0f,
+    val legLOffsetYFrac: Float = 0f,
+    val legRAngleDeg: Float = 0f,
+    val legROffsetYFrac: Float = 0f,
+    val backAngleDeg: Float = 0f,
+    val companionHopFrac: Float = 0f,
+    val companionAngleDeg: Float = 0f,
+    val companionScale: Float = 1f,
+    val eyeCloseFrac: Float = 0f,
+    val eyeGazeXFrac: Float = 0f,
+    val eyeGazeYFrac: Float = 0f,
+    val emotion: CharacterEmotion = CharacterEmotion.NEUTRAL,
+    val propMode: CharacterPropMode = CharacterPropMode.NONE,
+    val propAlpha: Float = 0f,
+    val propProgress: Float = 0f,
+    val speechBubbleText: String? = null,
+    val speechBubbleAlpha: Float = 0f,
+    val portalGlowFrac: Float = 0f,
+    val waterDropProgress: Float = 0f
+)
+
+data class CharacterAudioEvent(
+    val instanceId: String,
+    val variantIndex: Int,
+    val sfxKind: CharacterSfxKind,
+    val speechText: String? = null,
+    val pitch: Float = 1.0f,
+    val rate: Float = 1.0f,
+    val priority: Int = 1
+)
+
+data class SiblingSpatialInfo(
+    val instanceId: String,
+    val componentId: String,
+    val variantIndex: Int,
+    val centerX: Float,
+    val centerY: Float,
+    val radiusPx: Float,
+    val label: String
+)
+
+object CharacterPersonalities {
+    private val profiles: List<CharacterPersonalityProfile> = listOf(
+        // 0: Runic Smith (Warrior)
+        CharacterPersonalityProfile(
+            variantIndex = 0,
+            name = "Runic Smith",
+            gender = "M",
+            roleTitle = "Warrior",
+            walkSpeedPx = 62f,
+            runSpeedPx = 110f,
+            sleepAfterSec = 22f,
+            signatureSfx = CharacterSfxKind.HAMMER_SLAM,
+            danceStyleName = "Victory Hammer March",
+            voicePitch = 0.88f,
+            voiceRate = 0.96f,
+            greetPhrases = listOf("Ready to guard!", "Hail, friend!", "By the forge!"),
+            tapPhrases = listOf("My hammer stands ready!", "Need something forged?", "Stay sharp!"),
+            specialPhrases = listOf("Rune Slam!", "Feel the thunder!"),
+            peerPhrases = listOf("Well met, comrade!", "I've got your back!"),
+            dragPhrases = listOf("Whoa, steady!", "Where to next?"),
+            sleepPhrases = listOf("Resting by the anvil...", "Zzz..."),
+            sitChance = 0.10f,
+            danceChance = 0.18f,
+            runChance = 0.20f,
+            observeChance = 0.20f,
+            interactChance = 0.18f
+        ),
+        // 1: Arcane Alchemist (Wizard)
+        CharacterPersonalityProfile(
+            variantIndex = 1,
+            name = "Arcane Alchemist",
+            gender = "M",
+            roleTitle = "Wizard",
+            walkSpeedPx = 56f,
+            runSpeedPx = 98f,
+            sleepAfterSec = 20f,
+            signatureSfx = CharacterSfxKind.MAGIC_CAST,
+            danceStyleName = "Mystic Levitation Groove",
+            voicePitch = 1.04f,
+            voiceRate = 1.02f,
+            greetPhrases = listOf("Greetings, apprentice!", "Care for a potion?", "Arcana awaits!"),
+            tapPhrases = listOf("Look at that violet glow!", "Studying my rune tome!", "Fascinating!"),
+            specialPhrases = listOf("Brew Magic!", "Alakazam!"),
+            peerPhrases = listOf("Wanna try a starlight elixir?", "Mind the bubbling flask!"),
+            dragPhrases = listOf("Careful with my potion!", "Levitating!"),
+            sleepPhrases = listOf("Dreaming of runes...", "Zzz..."),
+            sitChance = 0.18f,
+            danceChance = 0.14f,
+            runChance = 0.12f,
+            observeChance = 0.24f,
+            interactChance = 0.22f
+        ),
+        // 2: Crystal King
+        CharacterPersonalityProfile(
+            variantIndex = 2,
+            name = "Crystal King",
+            gender = "M",
+            roleTitle = "King",
+            walkSpeedPx = 50f,
+            runSpeedPx = 88f,
+            sleepAfterSec = 21f,
+            signatureSfx = CharacterSfxKind.ROYAL_FANFARE,
+            danceStyleName = "Royal Crown Waltz",
+            voicePitch = 0.80f,
+            voiceRate = 0.90f,
+            greetPhrases = listOf("Greetings, loyal subject!", "The Crown welcomes you!", "Royal salute!"),
+            tapPhrases = listOf("A king greets kindly!", "Long live our realm!", "How fares the kingdom?"),
+            specialPhrases = listOf("Crown Decree!", "Shine, sapphire scepter!"),
+            peerPhrases = listOf("Good day, noble citizen!", "All is peaceful in my realm."),
+            dragPhrases = listOf("Mind the royal cloak!", "Off to inspect the screen!"),
+            sleepPhrases = listOf("Royal slumber...", "Zzz..."),
+            sitChance = 0.24f,
+            danceChance = 0.15f,
+            runChance = 0.10f,
+            observeChance = 0.18f,
+            interactChance = 0.14f
+        ),
+        // 3: Beach Surfer
+        CharacterPersonalityProfile(
+            variantIndex = 3,
+            name = "Beach Surfer",
+            gender = "M",
+            roleTitle = "Surfer",
+            walkSpeedPx = 80f,
+            runSpeedPx = 134f,
+            sleepAfterSec = 18f,
+            signatureSfx = CharacterSfxKind.OCEAN_SPLASH,
+            danceStyleName = "Tidal Beach Boogie",
+            voicePitch = 1.02f,
+            voiceRate = 1.06f,
+            greetPhrases = listOf("Hang ten, buddy!", "Aloha!", "Fresh coconut vibes!"),
+            tapPhrases = listOf("The tide feels awesome!", "Sipping coconut water!", "Cool shades on!"),
+            specialPhrases = listOf("Surf Wave!", "Cowabunga!"),
+            peerPhrases = listOf("Catch a wave with me!", "Stay chill, friend!"),
+            dragPhrases = listOf("Big air!", "Catching wind!"),
+            sleepPhrases = listOf("Beach nap time...", "Zzz..."),
+            sitChance = 0.18f,
+            danceChance = 0.26f,
+            runChance = 0.22f,
+            observeChance = 0.14f,
+            interactChance = 0.18f
+        ),
+        // 4: Forest Ranger (Hunter)
+        CharacterPersonalityProfile(
+            variantIndex = 4,
+            name = "Forest Ranger",
+            gender = "M",
+            roleTitle = "Hunter",
+            walkSpeedPx = 82f,
+            runSpeedPx = 142f,
+            sleepAfterSec = 24f,
+            signatureSfx = CharacterSfxKind.ARROW_TWANG,
+            danceStyleName = "Ranger Victory Step",
+            voicePitch = 0.92f,
+            voiceRate = 1.00f,
+            greetPhrases = listOf("Eyes on the horizon!", "Trail is clear!", "Stay swift!"),
+            tapPhrases = listOf("Checking my bowstring!", "Tracking the breeze!", "Found fresh tracks!"),
+            specialPhrases = listOf("Arrow Volley!", "Bullseye!"),
+            peerPhrases = listOf("Spot any wildlife nearby?", "Keeping watch over the screen."),
+            dragPhrases = listOf("High vantage point!", "Easy there!"),
+            sleepPhrases = listOf("Resting under the canopy...", "Zzz..."),
+            sitChance = 0.12f,
+            danceChance = 0.10f,
+            runChance = 0.24f,
+            observeChance = 0.28f,
+            interactChance = 0.18f
+        ),
+        // 5: Lantern Dryad (Nature Girl)
+        CharacterPersonalityProfile(
+            variantIndex = 5,
+            name = "Lantern Dryad",
+            gender = "F",
+            roleTitle = "Nature Girl",
+            walkSpeedPx = 54f,
+            runSpeedPx = 94f,
+            sleepAfterSec = 19f,
+            signatureSfx = CharacterSfxKind.LANTERN_CHIME,
+            danceStyleName = "Blossom Twirl",
+            voicePitch = 1.18f,
+            voiceRate = 0.98f,
+            greetPhrases = listOf("Hello, gentle soul!", "The flowers say hi!", "May fireflies guide you!"),
+            tapPhrases = listOf("Watering the magic blooms!", "Look at those petals!", "So peaceful here!"),
+            specialPhrases = listOf("Firefly Light!", "Bloom bright!"),
+            peerPhrases = listOf("Have you seen the butterflies?", "Everything feels alive!"),
+            dragPhrases = listOf("Floating like a leaf!", "Whee, gentle breeze!"),
+            sleepPhrases = listOf("Curled in a blossom...", "Zzz..."),
+            sitChance = 0.14f,
+            danceChance = 0.22f,
+            runChance = 0.10f,
+            observeChance = 0.24f,
+            interactChance = 0.26f
+        ),
+        // 6: Cosmic Witch
+        CharacterPersonalityProfile(
+            variantIndex = 6,
+            name = "Cosmic Witch",
+            gender = "F",
+            roleTitle = "Witch",
+            walkSpeedPx = 62f,
+            runSpeedPx = 112f,
+            sleepAfterSec = 20f,
+            signatureSfx = CharacterSfxKind.MAGIC_CAST,
+            danceStyleName = "Starlight Spin",
+            voicePitch = 1.14f,
+            voiceRate = 1.00f,
+            greetPhrases = listOf("Starlight greetings!", "The cosmos smiles!", "Magic is in the air!"),
+            tapPhrases = listOf("Opening a cosmic portal!", "Gazing into my orb!", "Moonbeams shimmer!"),
+            specialPhrases = listOf("Orb Spell!", "Cosmic Flight!"),
+            peerPhrases = listOf("Want a glimpse through my portal?", "Sparkles everywhere!"),
+            dragPhrases = listOf("Broomless flight!", "Floating in stardust!"),
+            sleepPhrases = listOf("Resting among the stars...", "Zzz..."),
+            sitChance = 0.12f,
+            danceChance = 0.20f,
+            runChance = 0.16f,
+            observeChance = 0.20f,
+            interactChance = 0.24f
+        ),
+        // 7: Tribal Huntress (Warrior Girl)
+        CharacterPersonalityProfile(
+            variantIndex = 7,
+            name = "Tribal Huntress",
+            gender = "F",
+            roleTitle = "Warrior Girl",
+            walkSpeedPx = 88f,
+            runSpeedPx = 148f,
+            sleepAfterSec = 23f,
+            signatureSfx = CharacterSfxKind.SPEAR_SWISH,
+            danceStyleName = "Spear Rhythm Drill",
+            voicePitch = 1.10f,
+            voiceRate = 1.05f,
+            greetPhrases = listOf("Fearless and ready!", "On guard!", "Adventure calls!"),
+            tapPhrases = listOf("Practicing my spear stance!", "Watch this leap!", "Nothing gets past me!"),
+            specialPhrases = listOf("Spear Leap!", "Victory!"),
+            peerPhrases = listOf("Ready for a sprint?", "Let's race across the screen!"),
+            dragPhrases = listOf("Skyward bound!", "Good grip!"),
+            sleepPhrases = listOf("Catching my breath...", "Zzz..."),
+            sitChance = 0.10f,
+            danceChance = 0.18f,
+            runChance = 0.26f,
+            observeChance = 0.18f,
+            interactChance = 0.20f
+        ),
+        // 8: Harp Princess (Music Girl)
+        CharacterPersonalityProfile(
+            variantIndex = 8,
+            name = "Harp Princess",
+            gender = "F",
+            roleTitle = "Music Girl",
+            walkSpeedPx = 56f,
+            runSpeedPx = 96f,
+            sleepAfterSec = 19f,
+            signatureSfx = CharacterSfxKind.HARP_CHORD,
+            danceStyleName = "Melodic Harp Waltz",
+            voicePitch = 1.24f,
+            voiceRate = 0.96f,
+            greetPhrases = listOf("La la la, hello!", "Hear my melody!", "Music brings joy!"),
+            tapPhrases = listOf("Let me play a golden chord!", "Dancing to the rhythm!", "Butterflies love my song!"),
+            specialPhrases = listOf("Harp Song!", "Golden Harmony!"),
+            peerPhrases = listOf("Dance along with me!", "Listen to this sweet tune!"),
+            dragPhrases = listOf("Swept off my feet!", "Twirling in the air!"),
+            sleepPhrases = listOf("Humming a lullaby...", "Zzz..."),
+            sitChance = 0.14f,
+            danceChance = 0.30f,
+            runChance = 0.10f,
+            observeChance = 0.16f,
+            interactChance = 0.24f
+        ),
+        // 9: Fox Explorer (Explorer Girl)
+        CharacterPersonalityProfile(
+            variantIndex = 9,
+            name = "Fox Explorer",
+            gender = "F",
+            roleTitle = "Explorer",
+            walkSpeedPx = 70f,
+            runSpeedPx = 122f,
+            sleepAfterSec = 20f,
+            signatureSfx = CharacterSfxKind.CAMERA_SHUTTER,
+            danceStyleName = "Explorer Happy Hop",
+            voicePitch = 1.16f,
+            voiceRate = 1.04f,
+            greetPhrases = listOf("Ready for an expedition!", "Say cheese!", "My fox says hi!"),
+            tapPhrases = listOf("Spotted something cool!", "Foxy loves this view!", "Click! Great photo!"),
+            specialPhrases = listOf("Photo Snap!", "Picture perfect!"),
+            peerPhrases = listOf("Let's take a group photo!", "Foxy wants to say hello!"),
+            dragPhrases = listOf("Aerial survey!", "Hold on tight, Foxy!"),
+            sleepPhrases = listOf("Campfire nap with Foxy...", "Zzz..."),
+            sitChance = 0.16f,
+            danceChance = 0.18f,
+            runChance = 0.18f,
+            observeChance = 0.28f,
+            interactChance = 0.22f
+        )
+    )
+
+    fun forVariant(variantIndex: Int): CharacterPersonalityProfile {
+        val count = profiles.size
+        val safe = ((variantIndex % count) + count) % count
+        return profiles[safe]
+    }
+}

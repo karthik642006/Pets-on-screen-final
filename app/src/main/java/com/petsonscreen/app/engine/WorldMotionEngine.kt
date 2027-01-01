@@ -1,5 +1,16 @@
 package com.petsonscreen.app.engine
 
+import com.petsonscreen.app.characters.CharacterAnimState
+import com.petsonscreen.app.characters.CharacterAnimationController
+import com.petsonscreen.app.characters.CharacterAudioEvent
+import com.petsonscreen.app.characters.CharacterBehaviorController
+import com.petsonscreen.app.characters.CharacterEmotion
+import com.petsonscreen.app.characters.CharacterInteractionHandler
+import com.petsonscreen.app.characters.CharacterMovementController
+import com.petsonscreen.app.characters.CharacterSkeletalPose
+import com.petsonscreen.app.characters.SiblingSpatialInfo
+import com.petsonscreen.app.model.CharacterActionStyle
+import com.petsonscreen.app.model.CharacterThemeSpec
 import com.petsonscreen.app.model.TreeEcosystemTheme
 import com.petsonscreen.app.model.TreeLeafShape
 import com.petsonscreen.app.model.WorldInstanceConfig
@@ -226,6 +237,898 @@ class WaterfallState(
             val r = ripIt.next()
             r.progress += effDt * 0.90f
             if (r.progress >= 1f) ripIt.remove()
+        }
+    }
+}
+
+enum class CharacterParticleKind {
+    SPARK_DIAMOND,
+    BUBBLE_ORB,
+    RUNE_GLYPH,
+    RAY_STREAK,
+    WATER_DROP,
+    ARROW_BOLT,
+    LEAF_PETAL,
+    FIREFLY,
+    STAR_GLINT,
+    DUST_PUFF,
+    MUSIC_NOTE,
+    MINI_BUTTERFLY,
+    HEART_POP
+}
+
+data class CharacterParticle(
+    val kind: CharacterParticleKind,
+    var xFrac: Float,
+    var yFrac: Float,
+    var vx: Float,
+    var vy: Float,
+    val gravity: Float = 0f,
+    val sizeFrac: Float,
+    val color: Int,
+    var rotationDeg: Float = 0f,
+    var rotationSpeed: Float = 0f,
+    var ageSec: Float = 0f,
+    val lifeSec: Float = 1.1f,
+    val phase: Float = 0f,
+    val alphaPeak: Float = 0.95f
+)
+
+data class CharacterRingEffect(
+    val xFrac: Float,
+    val yFrac: Float,
+    var progress: Float = 0f,
+    val speed: Float = 1.35f,
+    val maxRadiusFrac: Float = 0.24f,
+    val yFlatten: Float = 0.38f,
+    val color: Int,
+    val isSlashArc: Boolean = false
+)
+
+class CharacterActionState(
+    seed: Int,
+    initialVariant: Int,
+    val instanceId: String = "char_${seed.toString(16)}"
+) {
+    private val rng = Random(seed)
+    var variantIndex: Int = WorldRegistry.normalizeVariant(WorldRegistry.ID_CHARACTERS, initialVariant)
+        private set
+    var spec: CharacterThemeSpec = WorldRegistry.characterSpec(variantIndex)
+        private set
+
+    private val movementController = CharacterMovementController(seed, variantIndex)
+    private val behaviorController = CharacterBehaviorController(instanceId, seed, variantIndex)
+    private val animationController = CharacterAnimationController(seed)
+    private val interactionHandler = CharacterInteractionHandler(seed, behaviorController, movementController)
+
+    val particles = mutableListOf<CharacterParticle>()
+    val rings = mutableListOf<CharacterRingEffect>()
+
+    var elapsedSec: Float = 0f
+        private set
+    var actionActive: Boolean = false
+        private set
+    var actionProgress: Float = 0f
+        private set
+    var totalActionsPerformed: Int = 0
+        private set
+
+    var walkCycleRad: Float = 0f
+        private set
+    var actionHopFrac: Float = 0f
+        private set
+    var poseTiltDeg: Float = 0f
+        private set
+    var poseScaleX: Float = 1f
+        private set
+    var poseScaleY: Float = 1f
+        private set
+    var flashIntensity: Float = 0f
+        private set
+    var auraPulse: Float = 0f
+        private set
+
+    var skeletalPose: CharacterSkeletalPose = CharacterSkeletalPose()
+        private set
+    val animState: CharacterAnimState
+        get() = behaviorController.state
+    val emotion: CharacterEmotion
+        get() = behaviorController.emotion
+    val facingRight: Boolean
+        get() = movementController.facingRight
+
+    private var actionCooldown: Float = 0.65f
+    private var ambientSpawnCooldown: Float = 0.22f
+    private var burstStage: Int = 0
+
+    fun drainAudioEvents(): List<CharacterAudioEvent> = behaviorController.drainAudioEvents()
+
+    fun onSingleTap(tapOffsetXFrac: Float? = null) {
+        interactionHandler.onSingleTap(tapOffsetXFrac)
+    }
+
+    fun onDoubleTap() {
+        interactionHandler.onDoubleTap {
+            triggerSignatureActionInternal(notifyBehavior = false)
+        }
+    }
+
+    fun onHoldChanged(isHeld: Boolean) {
+        interactionHandler.onHoldChanged(isHeld)
+    }
+
+    fun onDragStart() {
+        interactionHandler.onDragStart()
+    }
+
+    fun onDragEnd(isHeld: Boolean) {
+        interactionHandler.onDragEnd(isHeld)
+    }
+
+    fun setQuickState(targetState: CharacterAnimState) {
+        when (targetState) {
+            CharacterAnimState.DANCING -> behaviorController.wakeAndInteract(
+                newState = CharacterAnimState.DANCING,
+                newEmotion = if (variantIndex == 8) CharacterEmotion.SINGING else CharacterEmotion.HAPPY,
+                durationSec = 3.2f,
+                speech = behaviorController.profile.danceStyleName
+            )
+            CharacterAnimState.SITTING -> behaviorController.wakeAndInteract(
+                newState = CharacterAnimState.SITTING,
+                newEmotion = CharacterEmotion.HAPPY,
+                durationSec = 3.5f
+            )
+            else -> behaviorController.wakeAndInteract(
+                newState = targetState,
+                newEmotion = CharacterEmotion.HAPPY,
+                durationSec = 2.4f
+            )
+        }
+    }
+
+    fun syncVariant(newVariantIndex: Int) {
+        val safe = WorldRegistry.normalizeVariant(WorldRegistry.ID_CHARACTERS, newVariantIndex)
+        if (safe == variantIndex) return
+        variantIndex = safe
+        spec = WorldRegistry.characterSpec(safe)
+        movementController.syncVariant(safe)
+        behaviorController.syncVariant(safe)
+        animationController.reset()
+        skeletalPose = CharacterSkeletalPose()
+        particles.clear()
+        rings.clear()
+        actionActive = false
+        actionProgress = 0f
+        actionHopFrac = 0f
+        poseTiltDeg = 0f
+        poseScaleX = 1f
+        poseScaleY = 1f
+        flashIntensity = 0f
+        actionCooldown = 0.35f
+        burstStage = 0
+    }
+
+    fun triggerSignatureAction() {
+        triggerSignatureActionInternal(notifyBehavior = true)
+    }
+
+    private fun triggerSignatureActionInternal(notifyBehavior: Boolean) {
+        actionActive = true
+        actionProgress = 0f
+        burstStage = 0
+        totalActionsPerformed++
+        actionCooldown = spec.actionCooldownSec * (0.85f + rng.nextFloat() * 0.30f)
+        if (notifyBehavior) {
+            behaviorController.onSignatureActionStarted()
+        }
+    }
+
+    fun tick(dt: Float, speedMul: Float, isMovingHorizontally: Boolean, isStopped: Boolean) {
+        if (isStopped) return
+        val effDt = (dt * speedMul).coerceIn(0.001f, 0.12f)
+        advanceEffectsAndAction(effDt)
+
+        behaviorController.tick(
+            dt = effDt,
+            isHeld = !isMovingHorizontally && !actionActive && behaviorController.state == CharacterAnimState.HELD,
+            isDragging = false,
+            actionActive = actionActive,
+            nearestWorld = null,
+            nearestWorldDistPx = Float.MAX_VALUE,
+            itemSizePx = 120f,
+            onRequestNewHeading = {},
+            onRequestSignatureAction = { triggerSignatureAction() }
+        )
+
+        if (isMovingHorizontally && !actionActive) {
+            walkCycleRad = (walkCycleRad + effDt * 11.5f) % (200f * PI.toFloat())
+        } else if (!actionActive) {
+            walkCycleRad = (walkCycleRad + effDt * 3.8f) % (200f * PI.toFloat())
+        }
+
+        skeletalPose = animationController.evaluatePose(
+            dt = effDt,
+            elapsedSec = elapsedSec,
+            stateElapsedSec = behaviorController.stateElapsedSec,
+            stateDurationSec = behaviorController.stateDurationSec,
+            animState = behaviorController.state,
+            emotion = behaviorController.emotion,
+            style = spec.style,
+            variantIndex = variantIndex,
+            actionProgress = actionProgress.coerceIn(0f, 1f),
+            walkCycleRad = walkCycleRad,
+            normalizedSpeedFrac = if (isMovingHorizontally) 0.7f else 0f,
+            isDragging = false,
+            dragTiltDeg = 0f,
+            propMode = behaviorController.propMode,
+            propAlpha = behaviorController.propAlpha,
+            propProgress = behaviorController.propProgress,
+            speechBubbleText = behaviorController.speechBubbleText,
+            speechBubbleAlpha = computeSpeechAlpha()
+        )
+        if (!actionActive) {
+            actionHopFrac = skeletalPose.hopYFrac
+            poseTiltDeg = skeletalPose.bodyTiltDeg
+        }
+    }
+
+    internal fun tickLiving(
+        dt: Float,
+        speedMul: Float,
+        curX: Float,
+        curY: Float,
+        maxX: Float,
+        maxY: Float,
+        itemSizePx: Float,
+        stageW: Float,
+        stageH: Float,
+        isHeld: Boolean,
+        isDragging: Boolean,
+        dragTiltDeg: Float,
+        isStopped: Boolean,
+        siblings: List<SiblingSpatialInfo>
+    ): Pair<Float, Float> {
+        if (isStopped) return curX to curY
+        val effDt = (dt * speedMul).coerceIn(0.001f, 0.12f)
+        advanceEffectsAndAction(effDt)
+
+        val minWalkY = (maxY * 0.28f).coerceAtLeast(0f)
+        val maxWalkY = maxY.coerceAtLeast(minWalkY)
+
+        val moveOut = movementController.tick(
+            dt = dt,
+            speedMul = speedMul,
+            animState = behaviorController.state,
+            style = spec.style,
+            actionActive = actionActive,
+            selfId = instanceId,
+            curX = curX,
+            curY = curY,
+            itemSizePx = itemSizePx,
+            stageW = stageW,
+            stageH = stageH,
+            isHeld = isHeld,
+            siblings = siblings
+        )
+
+        moveOut.nearestPeer?.let { peer ->
+            behaviorController.notifyPeerNearby(peer, moveOut.nearestPeerDistPx, itemSizePx)
+        }
+
+        behaviorController.tick(
+            dt = effDt,
+            isHeld = isHeld,
+            isDragging = isDragging,
+            actionActive = actionActive,
+            nearestWorld = moveOut.nearestWorldObject,
+            nearestWorldDistPx = moveOut.nearestWorldObjectDistPx,
+            itemSizePx = itemSizePx,
+            onRequestNewHeading = {
+                movementController.chooseFreshHeading(
+                    x = moveOut.nextX,
+                    y = moveOut.nextY,
+                    maxX = maxX,
+                    minWalkY = minWalkY,
+                    maxWalkY = maxWalkY
+                )
+            },
+            onRequestSignatureAction = {
+                triggerSignatureAction()
+            }
+        )
+
+        // Synchronize foot swing cycle directly with real displacement on screen
+        val isLocomoting = behaviorController.state == CharacterAnimState.WALKING ||
+            behaviorController.state == CharacterAnimState.RUNNING
+        if (isLocomoting && moveOut.distanceMovedPx > 0.05f) {
+            val strideUnit = (itemSizePx * 0.14f).coerceAtLeast(6f)
+            walkCycleRad = (walkCycleRad + (moveOut.distanceMovedPx / strideUnit) * 1.45f) % (200f * PI.toFloat())
+        } else {
+            walkCycleRad = (walkCycleRad + effDt * 2.4f) % (200f * PI.toFloat())
+        }
+
+        skeletalPose = animationController.evaluatePose(
+            dt = effDt,
+            elapsedSec = elapsedSec,
+            stateElapsedSec = behaviorController.stateElapsedSec,
+            stateDurationSec = behaviorController.stateDurationSec,
+            animState = behaviorController.state,
+            emotion = behaviorController.emotion,
+            style = spec.style,
+            variantIndex = variantIndex,
+            actionProgress = actionProgress.coerceIn(0f, 1f),
+            walkCycleRad = walkCycleRad,
+            normalizedSpeedFrac = moveOut.normalizedSpeedFrac,
+            isDragging = isDragging,
+            dragTiltDeg = dragTiltDeg,
+            propMode = behaviorController.propMode,
+            propAlpha = behaviorController.propAlpha,
+            propProgress = behaviorController.propProgress,
+            speechBubbleText = behaviorController.speechBubbleText,
+            speechBubbleAlpha = computeSpeechAlpha()
+        )
+
+        actionHopFrac = skeletalPose.hopYFrac
+        poseTiltDeg = skeletalPose.bodyTiltDeg
+        poseScaleX = skeletalPose.scaleX
+        poseScaleY = skeletalPose.scaleY
+
+        return moveOut.nextX to moveOut.nextY
+    }
+
+    private fun computeSpeechAlpha(): Float {
+        if (behaviorController.speechBubbleText == null) return 0f
+        val t = behaviorController.speechBubbleTimerSec
+        val dur = behaviorController.speechBubbleDurationSec
+        return when {
+            t < 0.15f -> (t / 0.15f).coerceIn(0f, 1f)
+            t > dur - 0.35f -> ((dur - t) / 0.35f).coerceIn(0f, 1f)
+            else -> 1f
+        }
+    }
+
+    private fun advanceEffectsAndAction(effDt: Float) {
+        elapsedSec += effDt
+        auraPulse = 0.5f + 0.5f * sin(elapsedSec * 4.2f)
+
+        // Ambient prop shimmer particles even between signature bursts
+        ambientSpawnCooldown -= effDt
+        if (ambientSpawnCooldown <= 0f) {
+            spawnAmbientPropParticle()
+            ambientSpawnCooldown = when (spec.style) {
+                CharacterActionStyle.LANTERN_GLOW,
+                CharacterActionStyle.ALCHEMY_BREW,
+                CharacterActionStyle.COSMIC_ORB,
+                CharacterActionStyle.HARP_MELODY -> 0.28f
+                else -> 0.48f
+            }
+        }
+
+        if (!actionActive) {
+            actionCooldown -= effDt
+            flashIntensity = (flashIntensity - effDt * 2.5f).coerceAtLeast(0f)
+        } else {
+            actionProgress += effDt / spec.actionDurationSec
+            val p = actionProgress.coerceIn(0f, 1f)
+            updateChoreographyPose(p)
+            emitActionVfx(p)
+            if (actionProgress >= 1f) {
+                actionActive = false
+                actionProgress = 0f
+                flashIntensity = 0f
+            }
+        }
+
+        // Update particles
+        val pIt = particles.iterator()
+        while (pIt.hasNext()) {
+            val pt = pIt.next()
+            pt.ageSec += effDt
+            if (pt.ageSec >= pt.lifeSec) {
+                pIt.remove()
+                continue
+            }
+            pt.vy += pt.gravity * effDt
+            pt.xFrac += pt.vx * effDt
+            pt.yFrac += pt.vy * effDt
+            pt.rotationDeg = (pt.rotationDeg + pt.rotationSpeed * effDt) % 360f
+        }
+
+        // Update rings / shockwaves / slashes
+        val rIt = rings.iterator()
+        while (rIt.hasNext()) {
+            val ring = rIt.next()
+            ring.progress += effDt * ring.speed
+            if (ring.progress >= 1f) {
+                rIt.remove()
+            }
+        }
+    }
+
+    private fun updateChoreographyPose(p: Float) {
+        when (spec.style) {
+            CharacterActionStyle.FORGE_SLAM -> {
+                if (p < 0.36f) {
+                    val t = p / 0.36f
+                    actionHopFrac = -sin(t * PI.toFloat() * 0.5f) * 0.11f
+                    poseTiltDeg = -10f * t
+                    poseScaleX = 0.96f
+                    poseScaleY = 1.06f
+                } else if (p < 0.54f) {
+                    val t = (p - 0.36f) / 0.18f
+                    actionHopFrac = -0.11f * (1f - t)
+                    poseTiltDeg = -10f + 22f * t
+                    poseScaleX = 1f + 0.10f * t
+                    poseScaleY = 1f - 0.11f * t
+                } else {
+                    val settle = (p - 0.54f) / 0.46f
+                    actionHopFrac = 0f
+                    poseTiltDeg = 12f * (1f - settle)
+                    poseScaleX = 1.10f - 0.10f * settle
+                    poseScaleY = 0.89f + 0.11f * settle
+                }
+            }
+            CharacterActionStyle.ALCHEMY_BREW -> {
+                actionHopFrac = -sin(p * PI.toFloat()) * 0.055f
+                poseTiltDeg = sin(p * 3f * PI.toFloat()) * 5.5f
+                poseScaleX = 1f + 0.03f * sin(p * 2f * PI.toFloat())
+                poseScaleY = 1f - 0.03f * sin(p * 2f * PI.toFloat())
+            }
+            CharacterActionStyle.ROYAL_DECREE -> {
+                actionHopFrac = -sin(p * PI.toFloat()) * 0.04f
+                poseTiltDeg = -sin(p * PI.toFloat()) * 6f
+                val swell = sin(p * PI.toFloat()) * 0.055f
+                poseScaleX = 1f + swell
+                poseScaleY = 1f + swell
+            }
+            CharacterActionStyle.TIDAL_SURF -> {
+                actionHopFrac = -sin(p * 2f * PI.toFloat()) * 0.045f - 0.03f * sin(p * PI.toFloat())
+                poseTiltDeg = sin(p * 2f * PI.toFloat()) * 11f
+                poseScaleX = 1.03f
+                poseScaleY = 0.97f
+            }
+            CharacterActionStyle.RANGER_SHOT -> {
+                // Lean forward & pull back cleanly on release
+                val release = if (p < 0.35f) p / 0.35f else (1f - (p - 0.35f) / 0.65f)
+                poseTiltDeg = -9f * release
+                actionHopFrac = -0.02f * sin(p * PI.toFloat())
+                poseScaleX = 1f + 0.04f * release
+                poseScaleY = 1f - 0.04f * release
+            }
+            CharacterActionStyle.LANTERN_GLOW -> {
+                actionHopFrac = -sin(p * PI.toFloat()) * 0.05f
+                poseTiltDeg = sin(p * 2f * PI.toFloat()) * 5f
+                poseScaleX = 1f
+                poseScaleY = 1.03f * sin(p * PI.toFloat()) + (1f - sin(p * PI.toFloat()))
+            }
+            CharacterActionStyle.COSMIC_ORB -> {
+                // Smooth mystic levitation float
+                actionHopFrac = -sin(p * PI.toFloat()) * 0.12f
+                poseTiltDeg = sin(p * 2f * PI.toFloat()) * 6f
+                poseScaleX = 1f - 0.03f * sin(p * PI.toFloat())
+                poseScaleY = 1f + 0.04f * sin(p * PI.toFloat())
+            }
+            CharacterActionStyle.SPEAR_LEAP -> {
+                // Athletic leap high into the air with mid-air thrust tilt
+                actionHopFrac = -sin(p * PI.toFloat()) * 0.17f
+                poseTiltDeg = if (p < 0.5f) -12f * sin(p * 2f * PI.toFloat()) else 10f * sin((p - 0.5f) * 2f * PI.toFloat())
+                poseScaleX = 1f - 0.05f * sin(p * PI.toFloat())
+                poseScaleY = 1f + 0.07f * sin(p * PI.toFloat())
+            }
+            CharacterActionStyle.HARP_MELODY -> {
+                // Gentle waltz sway while strumming harp
+                actionHopFrac = -sin(p * 2f * PI.toFloat()) * 0.035f
+                poseTiltDeg = sin(p * 3f * PI.toFloat()) * 7.5f
+                poseScaleX = 1f + 0.03f * cos(p * 3f * PI.toFloat())
+                poseScaleY = 1f + 0.03f * sin(p * 3f * PI.toFloat())
+            }
+            CharacterActionStyle.CAMERA_SNAP -> {
+                val crouch = sin(p * PI.toFloat())
+                actionHopFrac = if (p in 0.25f..0.45f) -0.04f else 0f
+                poseTiltDeg = -4.5f * crouch
+                poseScaleX = 1f + 0.035f * crouch
+                poseScaleY = 1f - 0.035f * crouch
+                flashIntensity = if (p in 0.28f..0.48f) {
+                    sin(((p - 0.28f) / 0.20f) * PI.toFloat())
+                } else {
+                    0f
+                }
+            }
+        }
+    }
+
+    private fun spawnAmbientPropParticle() {
+        if (particles.size >= 26) return
+        when (spec.style) {
+            CharacterActionStyle.FORGE_SLAM -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = CharacterParticleKind.SPARK_DIAMOND,
+                        xFrac = 0.22f + (rng.nextFloat() - 0.5f) * 0.08f,
+                        yFrac = 0.28f + (rng.nextFloat() - 0.5f) * 0.08f,
+                        vx = (rng.nextFloat() - 0.5f) * 0.06f,
+                        vy = -0.08f - rng.nextFloat() * 0.05f,
+                        sizeFrac = 0.022f,
+                        color = if (rng.nextBoolean()) spec.primaryColor else spec.accentColor,
+                        lifeSec = 0.85f
+                    )
+                )
+            }
+            CharacterActionStyle.ALCHEMY_BREW -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = if (rng.nextFloat() < 0.7f) CharacterParticleKind.BUBBLE_ORB else CharacterParticleKind.RUNE_GLYPH,
+                        xFrac = 0.25f + (rng.nextFloat() - 0.5f) * 0.08f,
+                        yFrac = 0.34f,
+                        vx = (rng.nextFloat() - 0.5f) * 0.05f,
+                        vy = -0.14f - rng.nextFloat() * 0.08f,
+                        sizeFrac = 0.022f + rng.nextFloat() * 0.012f,
+                        color = if (rng.nextBoolean()) spec.primaryColor else spec.accentColor,
+                        lifeSec = 1.0f
+                    )
+                )
+            }
+            CharacterActionStyle.ROYAL_DECREE -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = CharacterParticleKind.STAR_GLINT,
+                        xFrac = 0.22f + (rng.nextFloat() - 0.5f) * 0.10f,
+                        yFrac = 0.22f + (rng.nextFloat() - 0.5f) * 0.08f,
+                        vx = (rng.nextFloat() - 0.5f) * 0.06f,
+                        vy = -0.07f - rng.nextFloat() * 0.05f,
+                        sizeFrac = 0.024f,
+                        color = if (rng.nextBoolean()) spec.primaryColor else spec.accentColor,
+                        lifeSec = 0.9f
+                    )
+                )
+            }
+            CharacterActionStyle.TIDAL_SURF -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = CharacterParticleKind.WATER_DROP,
+                        xFrac = 0.48f + (rng.nextFloat() - 0.5f) * 0.28f,
+                        yFrac = 0.86f,
+                        vx = (rng.nextFloat() - 0.5f) * 0.14f,
+                        vy = -0.14f - rng.nextFloat() * 0.08f,
+                        gravity = 0.45f,
+                        sizeFrac = 0.018f,
+                        color = if (rng.nextBoolean()) spec.primaryColor else 0xFFFFFFFF.toInt(),
+                        lifeSec = 0.75f
+                    )
+                )
+            }
+            CharacterActionStyle.RANGER_SHOT -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = CharacterParticleKind.LEAF_PETAL,
+                        xFrac = 0.50f + (rng.nextFloat() - 0.5f) * 0.22f,
+                        yFrac = 0.30f + rng.nextFloat() * 0.22f,
+                        vx = -0.08f - rng.nextFloat() * 0.08f,
+                        vy = 0.07f + rng.nextFloat() * 0.06f,
+                        sizeFrac = 0.024f,
+                        color = spec.primaryColor,
+                        rotationSpeed = (rng.nextFloat() - 0.5f) * 140f,
+                        lifeSec = 1.1f
+                    )
+                )
+            }
+            CharacterActionStyle.LANTERN_GLOW -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = if (rng.nextFloat() < 0.72f) CharacterParticleKind.FIREFLY else CharacterParticleKind.LEAF_PETAL,
+                        xFrac = 0.24f + (rng.nextFloat() - 0.5f) * 0.18f,
+                        yFrac = 0.58f + (rng.nextFloat() - 0.5f) * 0.16f,
+                        vx = (rng.nextFloat() - 0.5f) * 0.08f,
+                        vy = -0.08f - rng.nextFloat() * 0.05f,
+                        sizeFrac = 0.020f,
+                        color = if (rng.nextBoolean()) spec.primaryColor else spec.accentColor,
+                        phase = rng.nextFloat() * 6.28f,
+                        lifeSec = 1.3f
+                    )
+                )
+            }
+            CharacterActionStyle.COSMIC_ORB -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = CharacterParticleKind.STAR_GLINT,
+                        xFrac = 0.76f + (rng.nextFloat() - 0.5f) * 0.14f,
+                        yFrac = 0.44f + (rng.nextFloat() - 0.5f) * 0.14f,
+                        vx = (rng.nextFloat() - 0.5f) * 0.10f,
+                        vy = -0.09f - rng.nextFloat() * 0.06f,
+                        sizeFrac = 0.024f,
+                        color = if (rng.nextBoolean()) spec.primaryColor else spec.accentColor,
+                        lifeSec = 1.0f
+                    )
+                )
+            }
+            CharacterActionStyle.SPEAR_LEAP -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = CharacterParticleKind.SPARK_DIAMOND,
+                        xFrac = 0.24f + (rng.nextFloat() - 0.5f) * 0.08f,
+                        yFrac = 0.26f + (rng.nextFloat() - 0.5f) * 0.08f,
+                        vx = (rng.nextFloat() - 0.5f) * 0.08f,
+                        vy = -0.07f - rng.nextFloat() * 0.05f,
+                        sizeFrac = 0.020f,
+                        color = spec.accentColor,
+                        lifeSec = 0.75f
+                    )
+                )
+            }
+            CharacterActionStyle.HARP_MELODY -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = if (rng.nextBoolean()) CharacterParticleKind.MUSIC_NOTE else CharacterParticleKind.MINI_BUTTERFLY,
+                        xFrac = 0.36f + (rng.nextFloat() - 0.5f) * 0.18f,
+                        yFrac = 0.48f,
+                        vx = (rng.nextFloat() - 0.5f) * 0.07f,
+                        vy = -0.14f - rng.nextFloat() * 0.07f,
+                        sizeFrac = 0.030f,
+                        color = if (rng.nextBoolean()) spec.primaryColor else spec.accentColor,
+                        phase = rng.nextFloat() * 6.28f,
+                        lifeSec = 1.25f
+                    )
+                )
+            }
+            CharacterActionStyle.CAMERA_SNAP -> {
+                particles.add(
+                    CharacterParticle(
+                        kind = if (rng.nextBoolean()) CharacterParticleKind.MINI_BUTTERFLY else CharacterParticleKind.HEART_POP,
+                        xFrac = 0.78f + (rng.nextFloat() - 0.5f) * 0.08f,
+                        yFrac = 0.68f,
+                        vx = (rng.nextFloat() - 0.5f) * 0.05f,
+                        vy = -0.10f - rng.nextFloat() * 0.05f,
+                        sizeFrac = 0.026f,
+                        color = spec.accentColor,
+                        phase = rng.nextFloat() * 6.28f,
+                        lifeSec = 1.1f
+                    )
+                )
+            }
+        }
+    }
+
+    private fun emitActionVfx(p: Float) {
+        when (spec.style) {
+            CharacterActionStyle.FORGE_SLAM -> {
+                if (burstStage == 0 && p >= 0.46f) {
+                    burstStage = 1
+                    rings.add(CharacterRingEffect(0.36f, 0.88f, maxRadiusFrac = 0.36f, color = spec.primaryColor))
+                    rings.add(CharacterRingEffect(0.36f, 0.88f, progress = 0.15f, maxRadiusFrac = 0.24f, color = spec.accentColor))
+                    for (k in 0 until 10) {
+                        val a = (k / 10f) * 2f * PI.toFloat()
+                        particles.add(
+                            CharacterParticle(
+                                kind = CharacterParticleKind.SPARK_DIAMOND,
+                                xFrac = 0.34f,
+                                yFrac = 0.82f,
+                                vx = cos(a) * (0.22f + rng.nextFloat() * 0.12f),
+                                vy = sin(a) * 0.10f - 0.16f,
+                                gravity = 0.35f,
+                                sizeFrac = 0.028f,
+                                color = if (k % 2 == 0) spec.primaryColor else spec.accentColor,
+                                lifeSec = 0.95f
+                            )
+                        )
+                    }
+                }
+            }
+            CharacterActionStyle.ALCHEMY_BREW -> {
+                if (burstStage == 0 && p >= 0.18f) {
+                    burstStage = 1
+                    rings.add(CharacterRingEffect(0.25f, 0.42f, maxRadiusFrac = 0.22f, yFlatten = 1f, color = spec.primaryColor))
+                    for (k in 0 until 9) {
+                        particles.add(
+                            CharacterParticle(
+                                kind = if (k % 3 == 0) CharacterParticleKind.RUNE_GLYPH else CharacterParticleKind.BUBBLE_ORB,
+                                xFrac = if (k % 3 == 0) 0.72f else 0.25f + (rng.nextFloat() - 0.5f) * 0.08f,
+                                yFrac = if (k % 3 == 0) 0.48f else 0.38f,
+                                vx = (rng.nextFloat() - 0.5f) * 0.16f,
+                                vy = -0.22f - rng.nextFloat() * 0.14f,
+                                sizeFrac = 0.028f + rng.nextFloat() * 0.014f,
+                                color = if (k % 2 == 0) spec.primaryColor else spec.accentColor,
+                                lifeSec = 1.2f
+                            )
+                        )
+                    }
+                }
+            }
+            CharacterActionStyle.ROYAL_DECREE -> {
+                if (burstStage == 0 && p >= 0.22f) {
+                    burstStage = 1
+                    rings.add(CharacterRingEffect(0.22f, 0.22f, maxRadiusFrac = 0.30f, yFlatten = 1f, color = spec.primaryColor))
+                    rings.add(CharacterRingEffect(0.50f, 0.14f, progress = 0.1f, maxRadiusFrac = 0.22f, yFlatten = 1f, color = spec.accentColor))
+                    for (k in 0 until 10) {
+                        val a = -PI.toFloat() * 0.5f + (k - 4.5f) * 0.42f
+                        particles.add(
+                            CharacterParticle(
+                                kind = if (k % 2 == 0) CharacterParticleKind.RAY_STREAK else CharacterParticleKind.STAR_GLINT,
+                                xFrac = 0.22f,
+                                yFrac = 0.22f,
+                                vx = cos(a) * 0.26f,
+                                vy = sin(a) * 0.26f,
+                                sizeFrac = 0.032f,
+                                color = if (k % 2 == 0) spec.primaryColor else spec.accentColor,
+                                rotationDeg = a * (180f / PI.toFloat()),
+                                lifeSec = 1.05f
+                            )
+                        )
+                    }
+                }
+            }
+            CharacterActionStyle.TIDAL_SURF -> {
+                if (burstStage == 0 && p >= 0.14f) {
+                    burstStage = 1
+                    rings.add(CharacterRingEffect(0.50f, 0.86f, maxRadiusFrac = 0.38f, yFlatten = 0.34f, color = spec.primaryColor))
+                    for (k in 0 until 11) {
+                        particles.add(
+                            CharacterParticle(
+                                kind = if (k % 4 == 0) CharacterParticleKind.STAR_GLINT else CharacterParticleKind.WATER_DROP,
+                                xFrac = 0.32f + rng.nextFloat() * 0.40f,
+                                yFrac = 0.84f,
+                                vx = (rng.nextFloat() - 0.5f) * 0.34f,
+                                vy = -0.26f - rng.nextFloat() * 0.18f,
+                                gravity = 0.58f,
+                                sizeFrac = 0.025f,
+                                color = if (k % 3 == 0) 0xFFFFFFFF.toInt() else spec.primaryColor,
+                                lifeSec = 0.95f
+                            )
+                        )
+                    }
+                }
+            }
+            CharacterActionStyle.RANGER_SHOT -> {
+                if (burstStage < 3 && p >= 0.22f + burstStage * 0.20f) {
+                    burstStage++
+                    particles.add(
+                        CharacterParticle(
+                            kind = CharacterParticleKind.ARROW_BOLT,
+                            xFrac = 0.68f,
+                            yFrac = 0.44f + (rng.nextFloat() - 0.5f) * 0.08f,
+                            vx = 0.62f,
+                            vy = -0.05f + (rng.nextFloat() - 0.5f) * 0.08f,
+                            sizeFrac = 0.055f,
+                            color = spec.primaryColor,
+                            lifeSec = 0.72f
+                        )
+                    )
+                    repeat(3) {
+                        particles.add(
+                            CharacterParticle(
+                                kind = CharacterParticleKind.LEAF_PETAL,
+                                xFrac = 0.60f,
+                                yFrac = 0.46f,
+                                vx = 0.18f + rng.nextFloat() * 0.14f,
+                                vy = (rng.nextFloat() - 0.5f) * 0.14f,
+                                sizeFrac = 0.026f,
+                                color = if (rng.nextBoolean()) spec.primaryColor else spec.accentColor,
+                                rotationSpeed = (rng.nextFloat() - 0.5f) * 180f,
+                                lifeSec = 0.9f
+                            )
+                        )
+                    }
+                }
+            }
+            CharacterActionStyle.LANTERN_GLOW -> {
+                if (burstStage == 0 && p >= 0.20f) {
+                    burstStage = 1
+                    rings.add(CharacterRingEffect(0.24f, 0.62f, maxRadiusFrac = 0.28f, yFlatten = 1f, color = spec.primaryColor))
+                    for (k in 0 until 10) {
+                        particles.add(
+                            CharacterParticle(
+                                kind = if (k % 3 == 0) CharacterParticleKind.LEAF_PETAL else CharacterParticleKind.FIREFLY,
+                                xFrac = 0.24f + (rng.nextFloat() - 0.5f) * 0.10f,
+                                yFrac = 0.60f,
+                                vx = (rng.nextFloat() - 0.5f) * 0.20f,
+                                vy = -0.14f - rng.nextFloat() * 0.16f,
+                                sizeFrac = 0.026f,
+                                color = if (k % 3 == 0) spec.accentColor else spec.primaryColor,
+                                phase = rng.nextFloat() * 6.28f,
+                                lifeSec = 1.4f
+                            )
+                        )
+                    }
+                }
+            }
+            CharacterActionStyle.COSMIC_ORB -> {
+                if (burstStage == 0 && p >= 0.18f) {
+                    burstStage = 1
+                    rings.add(CharacterRingEffect(0.76f, 0.45f, maxRadiusFrac = 0.30f, yFlatten = 1f, color = spec.primaryColor))
+                    rings.add(CharacterRingEffect(0.50f, 0.58f, progress = 0.12f, maxRadiusFrac = 0.34f, yFlatten = 0.38f, color = spec.accentColor))
+                    for (k in 0 until 12) {
+                        val a = (k / 12f) * 2f * PI.toFloat()
+                        particles.add(
+                            CharacterParticle(
+                                kind = if (k % 2 == 0) CharacterParticleKind.STAR_GLINT else CharacterParticleKind.BUBBLE_ORB,
+                                xFrac = 0.76f,
+                                yFrac = 0.45f,
+                                vx = cos(a) * 0.22f,
+                                vy = sin(a) * 0.22f - 0.06f,
+                                sizeFrac = 0.028f,
+                                color = if (k % 2 == 0) spec.accentColor else spec.primaryColor,
+                                lifeSec = 1.15f
+                            )
+                        )
+                    }
+                }
+            }
+            CharacterActionStyle.SPEAR_LEAP -> {
+                if (burstStage == 0 && p >= 0.28f) {
+                    burstStage = 1
+                    rings.add(CharacterRingEffect(0.35f, 0.45f, maxRadiusFrac = 0.34f, yFlatten = 0.55f, color = spec.primaryColor, isSlashArc = true))
+                    rings.add(CharacterRingEffect(0.50f, 0.88f, progress = 0.15f, maxRadiusFrac = 0.28f, yFlatten = 0.36f, color = spec.accentColor))
+                    for (k in 0 until 8) {
+                        particles.add(
+                            CharacterParticle(
+                                kind = if (k < 4) CharacterParticleKind.DUST_PUFF else CharacterParticleKind.RAY_STREAK,
+                                xFrac = 0.46f + (rng.nextFloat() - 0.5f) * 0.20f,
+                                yFrac = if (k < 4) 0.86f else 0.38f,
+                                vx = (rng.nextFloat() - 0.5f) * 0.28f,
+                                vy = if (k < 4) -0.08f - rng.nextFloat() * 0.06f else -0.18f,
+                                sizeFrac = 0.032f,
+                                color = if (k < 4) 0xFFEFEBE9.toInt() else spec.primaryColor,
+                                lifeSec = 0.85f
+                            )
+                        )
+                    }
+                }
+            }
+            CharacterActionStyle.HARP_MELODY -> {
+                if (burstStage < 3 && p >= 0.14f + burstStage * 0.25f) {
+                    burstStage++
+                    rings.add(CharacterRingEffect(0.38f, 0.54f, maxRadiusFrac = 0.32f, yFlatten = 1f, color = spec.accentColor))
+                    repeat(4) { idx ->
+                        particles.add(
+                            CharacterParticle(
+                                kind = if (idx % 2 == 0) CharacterParticleKind.MUSIC_NOTE else CharacterParticleKind.MINI_BUTTERFLY,
+                                xFrac = 0.38f + (rng.nextFloat() - 0.5f) * 0.22f,
+                                yFrac = 0.50f,
+                                vx = (rng.nextFloat() - 0.5f) * 0.16f,
+                                vy = -0.18f - rng.nextFloat() * 0.12f,
+                                sizeFrac = 0.035f,
+                                color = if (idx % 2 == 0) spec.primaryColor else spec.accentColor,
+                                phase = rng.nextFloat() * 6.28f,
+                                lifeSec = 1.35f
+                            )
+                        )
+                    }
+                }
+            }
+            CharacterActionStyle.CAMERA_SNAP -> {
+                if (burstStage == 0 && p >= 0.28f) {
+                    burstStage = 1
+                    rings.add(CharacterRingEffect(0.36f, 0.40f, maxRadiusFrac = 0.34f, yFlatten = 1f, color = 0xFFFFFFFF.toInt()))
+                    for (k in 0 until 8) {
+                        val a = (k / 8f) * 2f * PI.toFloat()
+                        particles.add(
+                            CharacterParticle(
+                                kind = CharacterParticleKind.STAR_GLINT,
+                                xFrac = 0.36f,
+                                yFrac = 0.40f,
+                                vx = cos(a) * 0.24f,
+                                vy = sin(a) * 0.24f,
+                                sizeFrac = 0.028f,
+                                color = spec.primaryColor,
+                                lifeSec = 0.85f
+                            )
+                        )
+                    }
+                    repeat(3) {
+                        particles.add(
+                            CharacterParticle(
+                                kind = CharacterParticleKind.HEART_POP,
+                                xFrac = 0.78f + (rng.nextFloat() - 0.5f) * 0.10f,
+                                yFrac = 0.70f,
+                                vx = (rng.nextFloat() - 0.5f) * 0.08f,
+                                vy = -0.16f - rng.nextFloat() * 0.08f,
+                                sizeFrac = 0.032f,
+                                color = 0xFFFF6E8A.toInt(),
+                                lifeSec = 1.1f
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -658,6 +1561,16 @@ class WorldInstance(
         null
     }
 
+    val characterState: CharacterActionState? = if (motionType == WorldMotionType.CHARACTER_ACTION) {
+        CharacterActionState(
+            seed = config.instanceId.hashCode() xor 0x7C2D,
+            initialVariant = config.variantIndex,
+            instanceId = config.instanceId
+        )
+    } else {
+        null
+    }
+
     // Dynamic visual transforms updated every tick
     var scaleXFactor: Float = 1f
         private set
@@ -712,6 +1625,7 @@ class WorldInstance(
                 WorldMotionType.BIRD_FLIGHT -> 0.18f + (indexHint % 3) * 0.15f
                 WorldMotionType.LIVING_TREE -> 0.68f
                 WorldMotionType.WATERFALL -> 0.32f + (indexHint % 2) * 0.14f
+                WorldMotionType.CHARACTER_ACTION -> 0.58f + (indexHint % 2) * 0.12f
             }
             (maxY * baseFrac).coerceIn(0f, maxY)
         }
@@ -753,12 +1667,25 @@ class WorldInstance(
                 vx = 0f
                 vy = 0f
             }
+            WorldMotionType.CHARACTER_ACTION -> {
+                val cSpec = WorldRegistry.characterSpec(variantIndex)
+                vx = dir * cSpec.walkSpeedPx
+                vy = (rng.nextFloat() - 0.5f) * 14f
+                facingRight = vx > 0f
+            }
         }
     }
+
+    private var dragTiltDeg: Float = 0f
+    private var cumulativeDragPx: Float = 0f
+    private var dragSignaled: Boolean = false
 
     fun startDrag() {
         isDragging = true
         isMenuOpen = false
+        cumulativeDragPx = 0f
+        dragSignaled = false
+        dragTiltDeg = 0f
     }
 
     fun dragBy(dx: Float, dy: Float, playgroundWidth: Float, playgroundHeight: Float, itemSizePx: Float) {
@@ -767,11 +1694,23 @@ class WorldInstance(
         x = (x + dx).coerceIn(0f, maxX)
         y = (y + dy).coerceIn(0f, maxY)
         anchorY = y
+        cumulativeDragPx += hypot(dx, dy)
+        if (!dragSignaled && cumulativeDragPx > 6f) {
+            dragSignaled = true
+            characterState?.onDragStart()
+        }
+        dragTiltDeg = (dragTiltDeg * 0.65f + (dx * 0.55f).coerceIn(-22f, 22f) * 0.35f).coerceIn(-22f, 22f)
     }
 
     fun endDrag() {
         isDragging = false
         anchorY = y
+        if (dragSignaled) {
+            characterState?.onDragEnd(isHeld)
+        }
+        dragTiltDeg = 0f
+        cumulativeDragPx = 0f
+        dragSignaled = false
     }
 
     fun normalizedPosition(playgroundWidth: Float, playgroundHeight: Float, itemSizePx: Float): Pair<Float, Float> {
@@ -790,11 +1729,30 @@ class WorldInstance(
     }
 
     fun tick(playgroundWidth: Float, playgroundHeight: Float, itemSizePx: Float, speed: Float) {
+        tickWithEnvironment(
+            playgroundWidth = playgroundWidth,
+            playgroundHeight = playgroundHeight,
+            itemSizePx = itemSizePx,
+            speed = speed,
+            siblings = emptyList(),
+            siblingBaseSpritePx = itemSizePx
+        )
+    }
+
+    fun tickWithEnvironment(
+        playgroundWidth: Float,
+        playgroundHeight: Float,
+        itemSizePx: Float,
+        speed: Float,
+        siblings: List<WorldInstance>,
+        siblingBaseSpritePx: Float = itemSizePx
+    ) {
         if (playgroundWidth <= 0f || playgroundHeight <= 0f || itemSizePx <= 0f) return
         val dt = TICK_MS / 1000f
         val speedMul = (0.55f + speed * 0.35f).coerceIn(0.6f, 2.3f)
 
         treeEcosystem?.syncVariant(variantIndex)
+        characterState?.syncVariant(variantIndex)
 
         if (isStopped) {
             clampToBounds(playgroundWidth, playgroundHeight, itemSizePx)
@@ -809,6 +1767,22 @@ class WorldInstance(
         if (isDragging || isMenuOpen) {
             treeEcosystem?.tick(dt, speedMul, growthProgress, isStopped = false)
             waterfallState?.tick(dt, speedMul, isStopped = false)
+            characterState?.tickLiving(
+                dt = dt,
+                speedMul = speedMul,
+                curX = x,
+                curY = y,
+                maxX = maxX,
+                maxY = maxY,
+                itemSizePx = itemSizePx,
+                stageW = playgroundWidth,
+                stageH = playgroundHeight,
+                isHeld = true,
+                isDragging = isDragging,
+                dragTiltDeg = dragTiltDeg,
+                isStopped = false,
+                siblings = emptyList()
+            )
             clampToBounds(playgroundWidth, playgroundHeight, itemSizePx)
             return
         }
@@ -937,7 +1911,81 @@ class WorldInstance(
                 }
                 waterfallState?.tick(dt, speedMul, isStopped = false)
             }
+            WorldMotionType.CHARACTER_ACTION -> {
+                tickCharacterMotion(
+                    dt = dt,
+                    speedMul = speedMul,
+                    maxX = maxX,
+                    maxY = maxY,
+                    itemSizePx = itemSizePx,
+                    stageW = playgroundWidth,
+                    stageH = playgroundHeight,
+                    siblings = siblings,
+                    siblingBaseSpritePx = siblingBaseSpritePx
+                )
+            }
         }
+    }
+
+    private fun tickCharacterMotion(
+        dt: Float,
+        speedMul: Float,
+        maxX: Float,
+        maxY: Float,
+        itemSizePx: Float,
+        stageW: Float,
+        stageH: Float,
+        siblings: List<WorldInstance>,
+        siblingBaseSpritePx: Float
+    ) {
+        val cState = characterState ?: return
+        scaleXFactor = 1f
+        scaleYFactor = 1f
+        alpha = 1f
+
+        val siblingInfos = if (siblings.isEmpty()) {
+            emptyList()
+        } else {
+            siblings.mapNotNull { sib ->
+                if (sib.instanceId == instanceId) return@mapNotNull null
+                val sibSize = resolveItemSizePx(
+                    baseSpriteSizePx = siblingBaseSpritePx,
+                    scaleMultiplier = sib.scaleMultiplier,
+                    stageWidth = stageW,
+                    stageHeight = stageH
+                )
+                SiblingSpatialInfo(
+                    instanceId = sib.instanceId,
+                    componentId = sib.componentId,
+                    variantIndex = sib.variantIndex,
+                    centerX = sib.x + sibSize * 0.5f,
+                    centerY = sib.y + sibSize * 0.5f,
+                    radiusPx = sibSize * 0.5f,
+                    label = WorldRegistry.variantLabel(sib.componentId, sib.variantIndex)
+                )
+            }
+        }
+
+        val (nextX, nextY) = cState.tickLiving(
+            dt = dt,
+            speedMul = speedMul,
+            curX = x,
+            curY = y,
+            maxX = maxX,
+            maxY = maxY,
+            itemSizePx = itemSizePx,
+            stageW = stageW,
+            stageH = stageH,
+            isHeld = isHeld,
+            isDragging = isDragging,
+            dragTiltDeg = dragTiltDeg,
+            isStopped = false,
+            siblings = siblingInfos
+        )
+        x = nextX
+        y = nextY
+        facingRight = cState.facingRight
+        rotationDeg = if (shouldFlipHorizontal) -cState.poseTiltDeg * 0.35f else cState.poseTiltDeg * 0.35f
     }
 
     private fun advanceBirdFlapFrames(effDt: Float, fps: Float): Float {

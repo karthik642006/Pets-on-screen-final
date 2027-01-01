@@ -129,7 +129,9 @@ data class PetAppPreferences(
     val userName: String = "",
     val ringThemeOverride: String = "AUTO",
     val selectedDisplayPetIds: List<Int> = emptyList(),
-    val worldInstances: List<WorldInstanceConfig> = emptyList()
+    val worldInstances: List<WorldInstanceConfig> = emptyList(),
+    val characterAudioMuted: Boolean = false,
+    val characterAudioVolume: Float = 0.85f
 ) {
     val allPets: List<PetItem>
         get() = BuiltInPets.list + imported

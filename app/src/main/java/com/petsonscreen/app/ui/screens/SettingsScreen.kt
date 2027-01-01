@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -33,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -42,6 +45,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import com.petsonscreen.app.ui.theme.PetOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -92,6 +97,8 @@ fun SettingsScreen(
     onLanguageChange: (String) -> Unit = {},
     onUserNameChange: (String) -> Unit = {},
     onRingThemeChange: (String) -> Unit = {},
+    onCharacterAudioMutedChange: (Boolean) -> Unit = {},
+    onCharacterAudioVolumeChange: (Float) -> Unit = {},
     onConfirmAction: () -> Unit = {},
     onCancelAction: () -> Unit = {},
     onSendCommand: (String) -> Unit,
@@ -327,6 +334,76 @@ fun SettingsScreen(
                         },
                         testTag = "slider_rotation"
                     )
+
+                    HorizontalDivider(color = PetColors.HairlineBorder)
+
+                    // Character Voice & Sound Effects
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (prefs.characterAudioMuted) {
+                                        Icons.AutoMirrored.Filled.VolumeOff
+                                    } else {
+                                        Icons.AutoMirrored.Filled.VolumeUp
+                                    },
+                                    contentDescription = if (prefs.characterAudioMuted) {
+                                        "Character audio muted"
+                                    } else {
+                                        "Character audio active"
+                                    },
+                                    tint = if (prefs.characterAudioMuted) PetColors.SecondaryMuted else PetColors.ChampagneGold,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "Character Voice & SFX",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = if (prefs.characterAudioMuted) "Muted" else "Offline speech & sound effects",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = PetColors.SecondaryMuted
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = !prefs.characterAudioMuted,
+                                onCheckedChange = { active -> onCharacterAudioMutedChange(!active) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = PetColors.ChampagneGold,
+                                    uncheckedThumbColor = PetColors.SecondaryMuted,
+                                    uncheckedTrackColor = PetColors.StageBackground
+                                ),
+                                modifier = Modifier.testTag("switch_char_audio_mute")
+                            )
+                        }
+
+                        if (!prefs.characterAudioMuted) {
+                            EditorialSliderRow(
+                                label = "Character Volume",
+                                valueLabel = "${(prefs.characterAudioVolume * 100f).roundToInt()}%",
+                                value = prefs.characterAudioVolume,
+                                valueRange = 0f..1f,
+                                steps = 19,
+                                onValueChange = { raw ->
+                                    onCharacterAudioVolumeChange(raw.coerceIn(0f, 1f))
+                                },
+                                testTag = "slider_char_audio_volume"
+                            )
+                        }
+                    }
                 }
             }
 

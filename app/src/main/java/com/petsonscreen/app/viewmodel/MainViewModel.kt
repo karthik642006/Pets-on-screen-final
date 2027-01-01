@@ -363,6 +363,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.setRingThemeOverride(theme)
     }
 
+    fun setCharacterAudioMuted(muted: Boolean) {
+        repository.setCharacterAudioMuted(muted)
+    }
+
+    fun setCharacterAudioVolume(volume: Float) {
+        repository.setCharacterAudioVolume(volume)
+    }
+
     fun beginSlotSelection(slotIndex: Int) {
         _targetSlotIndex.value = slotIndex
         _collectionSection.value = CollectionSection.PETS
@@ -417,6 +425,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetWorldTreeGrowth(instanceId: String) {
         repository.resetWorldTreeGrowth(instanceId)
+    }
+
+    fun triggerWorldCharacterAction(instanceId: String) {
+        repository.triggerWorldCharacterAction(instanceId)
     }
 
     fun setWorldInstanceScale(instanceId: String, scaleMultiplier: Float) {

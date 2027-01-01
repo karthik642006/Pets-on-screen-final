@@ -33,3 +33,7 @@
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
+-keepclassmembers enum com.petsonscreen.app.characters.* {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}

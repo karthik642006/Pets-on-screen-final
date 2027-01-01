@@ -100,7 +100,9 @@ class PetPreferencesRepository private constructor(context: Context) {
             userName = prefs.getString(KEY_USER_NAME, "").orEmpty(),
             ringThemeOverride = prefs.getString(KEY_RING_THEME, "AUTO").orEmpty().ifBlank { "AUTO" },
             selectedDisplayPetIds = selectedDisplayPetIds,
-            worldInstances = worldInstances
+            worldInstances = worldInstances,
+            characterAudioMuted = prefs.getBoolean(KEY_CHAR_AUDIO_MUTED, false),
+            characterAudioVolume = prefs.getFloat(KEY_CHAR_AUDIO_VOLUME, 0.85f).coerceIn(0f, 1f)
         )
     }
 
@@ -182,6 +184,16 @@ class PetPreferencesRepository private constructor(context: Context) {
 
     fun setTimeChange(minutes: Int) {
         prefs.edit().putInt(KEY_TIME_CHANGE, minutes.coerceIn(1, 60)).apply()
+        reload()
+    }
+
+    fun setCharacterAudioMuted(muted: Boolean) {
+        prefs.edit().putBoolean(KEY_CHAR_AUDIO_MUTED, muted).apply()
+        reload()
+    }
+
+    fun setCharacterAudioVolume(volume: Float) {
+        prefs.edit().putFloat(KEY_CHAR_AUDIO_VOLUME, volume.coerceIn(0f, 1f)).apply()
         reload()
     }
 
@@ -359,6 +371,25 @@ class PetPreferencesRepository private constructor(context: Context) {
                     growthProgress = WorldRegistry.TREE_INITIAL_GROWTH,
                     isStopped = false,
                     growthResetSeq = item.growthResetSeq + 1L
+                )
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
+    fun triggerWorldCharacterAction(instanceId: String) {
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.instanceId == instanceId && item.componentId == WorldRegistry.ID_CHARACTERS) {
+                changed = true
+                item.copy(
+                    isStopped = false,
+                    actionTriggerSeq = item.actionTriggerSeq + 1L
                 )
             } else {
                 item
@@ -750,7 +781,8 @@ class PetPreferencesRepository private constructor(context: Context) {
                                 growthProgress = obj.optDouble("growthProgress", defaultGrowth)
                                     .toFloat()
                                     .coerceIn(minGrowth, 1.0f),
-                                growthResetSeq = obj.optLong("growthResetSeq", 0L)
+                                growthResetSeq = obj.optLong("growthResetSeq", 0L),
+                                actionTriggerSeq = obj.optLong("actionTriggerSeq", 0L)
                             )
                         )
                     }
@@ -773,6 +805,7 @@ class PetPreferencesRepository private constructor(context: Context) {
                 put("isStopped", item.isStopped)
                 put("growthProgress", item.growthProgress.toDouble())
                 put("growthResetSeq", item.growthResetSeq)
+                put("actionTriggerSeq", item.actionTriggerSeq)
             })
         }
         return arr.toString()
@@ -801,6 +834,8 @@ class PetPreferencesRepository private constructor(context: Context) {
         private const val KEY_RING_THEME = "ring_theme_override"
         private const val KEY_SELECTED_DISPLAY_PETS = "selected_display_pets"
         private const val KEY_WORLD_INSTANCES = "world_instances"
+        private const val KEY_CHAR_AUDIO_MUTED = "char_audio_muted"
+        private const val KEY_CHAR_AUDIO_VOLUME = "char_audio_volume"
 
         private val DEFAULT_SLOTS = listOf(1, 3, 5, null, null, null, null, null, null)
         private val SHIME_REGEX = Regex("shime(\\d{1,2})\\.png")

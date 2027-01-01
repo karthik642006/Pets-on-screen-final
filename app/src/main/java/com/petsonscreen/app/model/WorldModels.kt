@@ -9,7 +9,8 @@ enum class WorldMotionType {
     TWINKLE,
     ORBIT_GLOW,
     LIVING_TREE,
-    WATERFALL
+    WATERFALL,
+    CHARACTER_ACTION
 }
 
 data class WorldComponentDef(
@@ -32,7 +33,33 @@ data class WorldInstanceConfig(
     val isHeld: Boolean = false,
     val isStopped: Boolean = false,
     val growthProgress: Float = 1.0f,
-    val growthResetSeq: Long = 0L
+    val growthResetSeq: Long = 0L,
+    val actionTriggerSeq: Long = 0L
+)
+
+enum class CharacterActionStyle {
+    FORGE_SLAM,
+    ALCHEMY_BREW,
+    ROYAL_DECREE,
+    TIDAL_SURF,
+    RANGER_SHOT,
+    LANTERN_GLOW,
+    COSMIC_ORB,
+    SPEAR_LEAP,
+    HARP_MELODY,
+    CAMERA_SNAP
+}
+
+data class CharacterThemeSpec(
+    val style: CharacterActionStyle,
+    val actionLabel: String,
+    val actionDescription: String,
+    val primaryColor: Int,
+    val accentColor: Int,
+    val walkSpeedPx: Float,
+    val walkBobPx: Float,
+    val actionCooldownSec: Float,
+    val actionDurationSec: Float
 )
 
 enum class TreeLeafShape {
@@ -64,6 +91,7 @@ object WorldRegistry {
     const val ID_MOON = "moon"
     const val ID_TREES = "trees"
     const val ID_WATERFALLS = "waterfalls"
+    const val ID_CHARACTERS = "characters"
 
     const val TREE_INITIAL_GROWTH = 0.25f
     const val BIRD_ANIM_FRAME_COUNT = 8
@@ -255,8 +283,156 @@ object WorldRegistry {
                 "Crystal Helix Falls"
             ),
             defaultScaleMultiplier = 1.95f
+        ),
+        WorldComponentDef(
+            id = ID_CHARACTERS,
+            name = "Characters",
+            subtitle = "10 heroes · unique actions, props & effects",
+            motionType = WorldMotionType.CHARACTER_ACTION,
+            variantCount = 10,
+            variantNames = listOf(
+                "Runic Smith",
+                "Arcane Alchemist",
+                "Crystal King",
+                "Beach Surfer",
+                "Forest Ranger",
+                "Lantern Dryad",
+                "Cosmic Witch",
+                "Tribal Huntress",
+                "Harp Princess",
+                "Fox Explorer"
+            ),
+            defaultScaleMultiplier = 1.50f
         )
     )
+
+    private val characterSpecs: List<CharacterThemeSpec> = listOf(
+        // 0: Runic Smith (Hammer + rune belt)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.FORGE_SLAM,
+            actionLabel = "Rune Slam",
+            actionDescription = "Slams rune hammer with glowing shockwaves & sparks",
+            primaryColor = 0xFF38E8FF.toInt(),
+            accentColor = 0xFFFFD54F.toInt(),
+            walkSpeedPx = 56f,
+            walkBobPx = 4.5f,
+            actionCooldownSec = 3.2f,
+            actionDurationSec = 1.35f
+        ),
+        // 1: Arcane Alchemist (Goggles + purple potion + rune tome)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.ALCHEMY_BREW,
+            actionLabel = "Brew Magic",
+            actionDescription = "Brews bubbling violet potions & floating rune glyphs",
+            primaryColor = 0xFFB366FF.toInt(),
+            accentColor = 0xFF40E0FF.toInt(),
+            walkSpeedPx = 54f,
+            walkBobPx = 4.0f,
+            actionCooldownSec = 3.0f,
+            actionDurationSec = 1.55f
+        ),
+        // 2: Crystal King (Crown + red cloak + sapphire scepter)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.ROYAL_DECREE,
+            actionLabel = "Crown Decree",
+            actionDescription = "Raises crystal scepter with golden crown rays",
+            primaryColor = 0xFF29B6F6.toInt(),
+            accentColor = 0xFFFFD740.toInt(),
+            walkSpeedPx = 48f,
+            walkBobPx = 3.5f,
+            actionCooldownSec = 3.4f,
+            actionDurationSec = 1.50f
+        ),
+        // 3: Beach Surfer (Sunglasses + coconut drink + palm surfboard)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.TIDAL_SURF,
+            actionLabel = "Surf Wave",
+            actionDescription = "Carves ocean wave ribbons with cool water splashes",
+            primaryColor = 0xFF00E5FF.toInt(),
+            accentColor = 0xFFFFE082.toInt(),
+            walkSpeedPx = 82f,
+            walkBobPx = 5.5f,
+            actionCooldownSec = 2.8f,
+            actionDurationSec = 1.55f
+        ),
+        // 4: Forest Ranger (Red headband + cloak + bow & spear)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.RANGER_SHOT,
+            actionLabel = "Arrow Volley",
+            actionDescription = "Fires magic emerald arrows with swirling leaves",
+            primaryColor = 0xFF69F0AE.toInt(),
+            accentColor = 0xFFFFD54F.toInt(),
+            walkSpeedPx = 86f,
+            walkBobPx = 5.0f,
+            actionCooldownSec = 2.9f,
+            actionDurationSec = 1.40f
+        ),
+        // 5: Lantern Dryad (Flower crown + leaf gown + glowing lantern)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.LANTERN_GLOW,
+            actionLabel = "Firefly Light",
+            actionDescription = "Lifts glowing lantern to summon fireflies & petals",
+            primaryColor = 0xFFFFCA28.toInt(),
+            accentColor = 0xFF81C784.toInt(),
+            walkSpeedPx = 52f,
+            walkBobPx = 5.2f,
+            actionCooldownSec = 3.0f,
+            actionDurationSec = 1.65f
+        ),
+        // 6: Cosmic Witch (Flower hat + purple robes + glowing orb)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.COSMIC_ORB,
+            actionLabel = "Orb Spell",
+            actionDescription = "Levitates while swirling nebula orbs & starlights",
+            primaryColor = 0xFFD500F9.toInt(),
+            accentColor = 0xFF84FFFF.toInt(),
+            walkSpeedPx = 62f,
+            walkBobPx = 6.0f,
+            actionCooldownSec = 3.1f,
+            actionDurationSec = 1.65f
+        ),
+        // 7: Tribal Huntress (Bone ponytail + spear + crimson cape)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.SPEAR_LEAP,
+            actionLabel = "Spear Leap",
+            actionDescription = "Leaps swiftly with crimson spear slash & dust puffs",
+            primaryColor = 0xFFFF5252.toInt(),
+            accentColor = 0xFFFFCA28.toInt(),
+            walkSpeedPx = 94f,
+            walkBobPx = 6.0f,
+            actionCooldownSec = 2.7f,
+            actionDurationSec = 1.35f
+        ),
+        // 8: Harp Princess (Pink flower crown & gown + golden harp)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.HARP_MELODY,
+            actionLabel = "Harp Song",
+            actionDescription = "Plays golden harp notes that summon dancing butterflies",
+            primaryColor = 0xFFFF80AB.toInt(),
+            accentColor = 0xFFFFE57F.toInt(),
+            walkSpeedPx = 56f,
+            walkBobPx = 4.5f,
+            actionCooldownSec = 3.0f,
+            actionDurationSec = 1.70f
+        ),
+        // 9: Fox Explorer (Safari helmet + camera + orange fox buddy)
+        CharacterThemeSpec(
+            style = CharacterActionStyle.CAMERA_SNAP,
+            actionLabel = "Photo Snap",
+            actionDescription = "Snaps bright camera flash bursts while fox pops hearts",
+            primaryColor = 0xFFFFF59D.toInt(),
+            accentColor = 0xFFFF8A65.toInt(),
+            walkSpeedPx = 70f,
+            walkBobPx = 4.8f,
+            actionCooldownSec = 3.1f,
+            actionDurationSec = 1.45f
+        )
+    )
+
+    fun characterSpec(variantIndex: Int): CharacterThemeSpec {
+        val safeIdx = normalizeVariant(ID_CHARACTERS, variantIndex)
+        return characterSpecs[safeIdx]
+    }
 
     private val treeThemes: List<TreeEcosystemTheme> = listOf(
         // 0: Sakura Blossom
@@ -476,6 +652,7 @@ object WorldRegistry {
             WorldMotionType.BIRD_FLIGHT -> (0.14f + row * 0.18f).coerceIn(0.10f, 0.62f)
             WorldMotionType.LIVING_TREE -> (0.58f + (row % 2) * 0.16f).coerceIn(0.45f, 0.80f)
             WorldMotionType.WATERFALL -> (0.28f + (row % 2) * 0.18f).coerceIn(0.18f, 0.56f)
+            WorldMotionType.CHARACTER_ACTION -> (0.54f + (row % 2) * 0.16f).coerceIn(0.44f, 0.78f)
         }
         return baseX to baseY
     }

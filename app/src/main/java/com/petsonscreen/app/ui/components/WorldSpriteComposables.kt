@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
@@ -49,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,12 +79,18 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.petsonscreen.app.characters.CharacterAnimState
+import com.petsonscreen.app.characters.CharacterAudioManager
 import com.petsonscreen.app.engine.TICK_MS
 import com.petsonscreen.app.engine.WorldInstance
 import com.petsonscreen.app.model.WorldComponentDef
 import com.petsonscreen.app.model.WorldInstanceConfig
 import com.petsonscreen.app.model.WorldMotionType
 import com.petsonscreen.app.model.WorldRegistry
+import com.petsonscreen.app.sprites.CharacterCanvasRenderer
+import com.petsonscreen.app.sprites.CharacterRigCache
 import com.petsonscreen.app.sprites.TreeEcosystemCanvasRenderer
 import com.petsonscreen.app.sprites.WaterfallCanvasRenderer
 import com.petsonscreen.app.sprites.WorldSpriteCache
@@ -231,6 +239,50 @@ fun LivingWaterfallSpriteCanvas(
 }
 
 @Composable
+fun LivingCharacterSpriteCanvas(
+    world: WorldInstance,
+    tickSignal: Int,
+    targetSizePx: Int,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var cacheVersion by remember(world.componentId, world.variantIndex, targetSizePx) {
+        mutableIntStateOf(0)
+    }
+    val characterBitmap = remember(world.componentId, world.variantIndex, targetSizePx, cacheVersion) {
+        WorldSpriteCache.getBitmapFrameFastOrQueue(
+            context = context,
+            componentId = world.componentId,
+            variantIndex = world.variantIndex,
+            targetSizePx = targetSizePx
+        ) {
+            cacheVersion++
+        }
+    }
+    val rigAssets = remember(world.variantIndex, cacheVersion) {
+        CharacterRigCache.getRigFastOrQueue(context, world.variantIndex) {
+            cacheVersion++
+        }
+    }
+    Canvas(modifier = modifier) {
+        val tickRead = tickSignal
+        val verRead = cacheVersion
+        if (tickRead >= 0 && verRead >= 0 && (!WorldSpriteCache.isPlaceholder(characterBitmap) || rigAssets != null)) {
+            drawIntoCanvas { canvas ->
+                CharacterCanvasRenderer.draw(
+                    canvas = canvas.nativeCanvas,
+                    width = size.width,
+                    height = size.height,
+                    characterBitmap = characterBitmap,
+                    world = world,
+                    rigAssets = rigAssets
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun WorldStageOverlayLayer(
     worldConfigs: List<WorldInstanceConfig>,
     baseSpritePx: Float,
@@ -238,22 +290,37 @@ fun WorldStageOverlayLayer(
     stageHeightPx: Float,
     speed: Float,
     interactive: Boolean,
+    characterAudioMuted: Boolean = false,
+    characterAudioVolume: Float = 0.85f,
     onDuplicateWorld: (String) -> Unit = {},
     onCycleVariant: (String) -> Unit = {},
     onToggleHold: (String, Boolean) -> Unit = { _, _ -> },
     onToggleStopped: (String, Boolean) -> Unit = { _, _ -> },
     onResetTreeGrowth: (String) -> Unit = {},
+    onTriggerCharacterAction: (String) -> Unit = {},
     onUpdateGrowth: (String, Float) -> Unit = { _, _ -> },
     onAdjustScale: (String, Float) -> Unit = { _, _ -> },
     onRemoveWorld: (String) -> Unit = {},
     onUpdatePosition: (String, Float, Float) -> Unit = { _, _, _ -> }
 ) {
     if (worldConfigs.isEmpty()) return
+    val context = LocalContext.current
     val density = LocalDensity.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val tapSlopPx = with(density) { 6.dp.toPx() }.coerceAtLeast(6f)
+
+    val audioManager = remember(context) { CharacterAudioManager(context) }
+    DisposableEffect(audioManager) {
+        onDispose { audioManager.release() }
+    }
+    LaunchedEffect(characterAudioMuted, characterAudioVolume) {
+        audioManager.setMuted(characterAudioMuted)
+        audioManager.setVolume(characterAudioVolume)
+    }
 
     val worldIdsKey = worldConfigs.map { it.instanceId }
     val handledRegrowSeqs = remember { mutableStateMapOf<String, Long>() }
+    val handledActionSeqs = remember { mutableStateMapOf<String, Long>() }
     val lastSavedGrowths = remember { mutableStateMapOf<String, Float>() }
     val instances = remember(worldIdsKey) {
         mutableStateListOf<WorldInstance>().apply {
@@ -265,6 +332,7 @@ fun WorldStageOverlayLayer(
                     stageHeight = stageHeightPx
                 )
                 handledRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
+                handledActionSeqs[cfg.instanceId] = cfg.actionTriggerSeq
                 lastSavedGrowths[cfg.instanceId] = cfg.growthProgress
                 add(
                     WorldInstance(
@@ -279,7 +347,7 @@ fun WorldStageOverlayLayer(
         }
     }
 
-    // Keep live variant/hold/stop/scale/regrow sync without recreating instances so movement stays smooth
+    // Keep live variant/hold/stop/scale/regrow/action sync without recreating instances so movement stays smooth
     LaunchedEffect(worldConfigs) {
         worldConfigs.forEach { cfg ->
             instances.firstOrNull { it.instanceId == cfg.instanceId }?.let { inst ->
@@ -295,12 +363,19 @@ fun WorldStageOverlayLayer(
                     lastSavedGrowths[cfg.instanceId] = WorldRegistry.TREE_INITIAL_GROWTH
                 }
                 handledRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
+                val prevActionSeq = handledActionSeqs[cfg.instanceId] ?: cfg.actionTriggerSeq
+                if (cfg.actionTriggerSeq > prevActionSeq) {
+                    inst.isStopped = false
+                    inst.characterState?.triggerSignatureAction()
+                }
+                handledActionSeqs[cfg.instanceId] = cfg.actionTriggerSeq
             }
         }
     }
 
     var tickCounter by remember { mutableIntStateOf(0) }
     var activeWorldMenuId by remember { mutableStateOf<String?>(null) }
+    val lastTapTimes = remember { mutableStateMapOf<String, Long>() }
 
     LaunchedEffect(activeWorldMenuId) {
         instances.forEach { inst ->
@@ -308,7 +383,7 @@ fun WorldStageOverlayLayer(
         }
     }
 
-    LaunchedEffect(worldIdsKey, stageWidthPx, stageHeightPx, speed, baseSpritePx) {
+    LaunchedEffect(worldIdsKey, stageWidthPx, stageHeightPx, speed, baseSpritePx, lifecycleOwner) {
         instances.forEach { inst ->
             val sizePx = WorldInstance.resolveItemSizePx(
                 baseSpritePx, inst.scaleMultiplier, stageWidthPx, stageHeightPx
@@ -316,21 +391,34 @@ fun WorldStageOverlayLayer(
             inst.clampToBounds(stageWidthPx, stageHeightPx, sizePx)
         }
         while (isActive) {
-            instances.forEach { inst ->
-                val sizePx = WorldInstance.resolveItemSizePx(
-                    baseSpritePx, inst.scaleMultiplier, stageWidthPx, stageHeightPx
-                )
-                inst.tick(stageWidthPx, stageHeightPx, sizePx, speed)
-                if (inst.motionType == WorldMotionType.LIVING_TREE) {
-                    val saved = lastSavedGrowths[inst.instanceId] ?: inst.growthProgress
-                    val hitFull = inst.growthProgress >= 0.999f && saved < 0.999f
-                    if (hitFull || abs(inst.growthProgress - saved) >= 0.08f) {
-                        lastSavedGrowths[inst.instanceId] = inst.growthProgress
-                        onUpdateGrowth(inst.instanceId, inst.growthProgress)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                val snapshotSiblings = instances.toList()
+                snapshotSiblings.forEach { inst ->
+                    val sizePx = WorldInstance.resolveItemSizePx(
+                        baseSpritePx, inst.scaleMultiplier, stageWidthPx, stageHeightPx
+                    )
+                    inst.tickWithEnvironment(
+                        playgroundWidth = stageWidthPx,
+                        playgroundHeight = stageHeightPx,
+                        itemSizePx = sizePx,
+                        speed = speed,
+                        siblings = snapshotSiblings,
+                        siblingBaseSpritePx = baseSpritePx
+                    )
+                    inst.characterState?.drainAudioEvents()?.forEach { evt ->
+                        audioManager.handleEvent(evt)
+                    }
+                    if (inst.motionType == WorldMotionType.LIVING_TREE) {
+                        val saved = lastSavedGrowths[inst.instanceId] ?: inst.growthProgress
+                        val hitFull = inst.growthProgress >= 0.999f && saved < 0.999f
+                        if (hitFull || abs(inst.growthProgress - saved) >= 0.08f) {
+                            lastSavedGrowths[inst.instanceId] = inst.growthProgress
+                            onUpdateGrowth(inst.instanceId, inst.growthProgress)
+                        }
                     }
                 }
+                tickCounter++
             }
-            tickCounter++
             delay(TICK_MS)
         }
     }
@@ -366,8 +454,32 @@ fun WorldStageOverlayLayer(
                                                 inst.endDrag()
                                                 val elapsed = change.uptimeMillis - downTime
                                                 if (maxDrag < tapSlopPx && elapsed < 420L) {
-                                                    activeWorldMenuId = inst.instanceId
+                                                    val now = change.uptimeMillis
+                                                    val prevTap = lastTapTimes[inst.instanceId] ?: 0L
+                                                    val cState = inst.characterState
+                                                    if (cState != null && now - prevTap <= 320L) {
+                                                        lastTapTimes[inst.instanceId] = 0L
+                                                        inst.isStopped = false
+                                                        cState.onDoubleTap()
+                                                        cState.drainAudioEvents().forEach { evt ->
+                                                            audioManager.handleEvent(evt)
+                                                        }
+                                                        onTriggerCharacterAction(inst.instanceId)
+                                                        activeWorldMenuId = null
+                                                    } else {
+                                                        lastTapTimes[inst.instanceId] = now
+                                                        if (cState != null) {
+                                                            cState.onSingleTap((downPos.x / itemSizePx.coerceAtLeast(1f)).coerceIn(0f, 1f))
+                                                            cState.drainAudioEvents().forEach { evt ->
+                                                                audioManager.handleEvent(evt)
+                                                            }
+                                                        }
+                                                        activeWorldMenuId = inst.instanceId
+                                                    }
                                                 } else {
+                                                    inst.characterState?.drainAudioEvents()?.forEach { evt ->
+                                                        audioManager.handleEvent(evt)
+                                                    }
                                                     val (xf, yf) = inst.normalizedPosition(
                                                         stageWidthPx, stageHeightPx, itemSizePx
                                                     )
@@ -383,6 +495,9 @@ fun WorldStageOverlayLayer(
                                             )
                                             if (dist > maxDrag) maxDrag = dist
                                             inst.dragBy(delta.x, delta.y, stageWidthPx, stageHeightPx, itemSizePx)
+                                            inst.characterState?.drainAudioEvents()?.forEach { evt ->
+                                                audioManager.handleEvent(evt)
+                                            }
                                             change.consume()
                                         }
                                     }
@@ -402,6 +517,13 @@ fun WorldStageOverlayLayer(
                     )
                 } else if (inst.motionType == WorldMotionType.WATERFALL && inst.waterfallState != null) {
                     LivingWaterfallSpriteCanvas(
+                        world = inst,
+                        tickSignal = currentTick,
+                        targetSizePx = itemSizePx.roundToInt().coerceAtLeast(64),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (inst.motionType == WorldMotionType.CHARACTER_ACTION && inst.characterState != null) {
+                    LivingCharacterSpriteCanvas(
                         world = inst,
                         tickSignal = currentTick,
                         targetSizePx = itemSizePx.roundToInt().coerceAtLeast(64),
@@ -430,10 +552,12 @@ fun WorldStageOverlayLayer(
                 val def = WorldRegistry.findComponent(target.componentId)
                 val hasMultiVariants = (def?.variantCount ?: 1) > 1
                 val isLivingTree = target.motionType == WorldMotionType.LIVING_TREE
+                val isCharacter = target.motionType == WorldMotionType.CHARACTER_ACTION && target.characterState != null
+                val charSpec = if (isCharacter) WorldRegistry.characterSpec(target.variantIndex) else null
                 val itemSizePx = WorldInstance.resolveItemSizePx(
                     baseSpritePx, target.scaleMultiplier, stageWidthPx, stageHeightPx
                 )
-                val menuWidthPx = with(density) { 312.dp.toPx() }
+                val menuWidthPx = with(density) { (if (isCharacter) 340.dp else 312.dp).toPx() }
                 val menuHeightPx = with(density) { 154.dp.toPx() }
                 val menuX = (target.x + itemSizePx * 0.5f - menuWidthPx * 0.5f)
                     .coerceIn(12f, (stageWidthPx - menuWidthPx - 12f).coerceAtLeast(12f))
@@ -494,6 +618,19 @@ fun WorldStageOverlayLayer(
                                     activeWorldMenuId = null
                                 }
                             }
+                            if (charSpec != null) {
+                                VerticalDivider(
+                                    modifier = Modifier.height(18.dp),
+                                    thickness = 1.dp,
+                                    color = Color(0xFF353A47)
+                                )
+                                WorldQuickActionPill(charSpec.actionLabel, Color(0xFF9EE6FF)) {
+                                    target.isStopped = false
+                                    target.characterState?.triggerSignatureAction()
+                                    onTriggerCharacterAction(target.instanceId)
+                                    activeWorldMenuId = null
+                                }
+                            }
                             VerticalDivider(
                                 modifier = Modifier.height(18.dp),
                                 thickness = 1.dp,
@@ -534,7 +671,31 @@ fun WorldStageOverlayLayer(
                             ) {
                                 val nextHeld = !target.isHeld
                                 target.isHeld = nextHeld
+                                target.characterState?.onHoldChanged(nextHeld)
                                 onToggleHold(target.instanceId, nextHeld)
+                            }
+                            if (isCharacter) {
+                                VerticalDivider(
+                                    modifier = Modifier.height(18.dp),
+                                    thickness = 1.dp,
+                                    color = Color(0xFF353A47)
+                                )
+                                WorldQuickActionPill("Dance", Color(0xFFFFC1E3)) {
+                                    target.isStopped = false
+                                    target.characterState?.setQuickState(CharacterAnimState.DANCING)
+                                    target.characterState?.drainAudioEvents()?.forEach { audioManager.handleEvent(it) }
+                                    activeWorldMenuId = null
+                                }
+                                VerticalDivider(
+                                    modifier = Modifier.height(18.dp),
+                                    thickness = 1.dp,
+                                    color = Color(0xFF353A47)
+                                )
+                                WorldQuickActionPill("Rest", Color(0xFFB3E5FC)) {
+                                    target.isStopped = false
+                                    target.characterState?.setQuickState(CharacterAnimState.SITTING)
+                                    activeWorldMenuId = null
+                                }
                             }
                             if (isLivingTree) {
                                 VerticalDivider(
@@ -628,6 +789,7 @@ fun WorldSectionContent(
     onToggleWorldInstanceHold: (instanceId: String, isHeld: Boolean) -> Unit,
     onToggleWorldInstanceStopped: (instanceId: String, isStopped: Boolean) -> Unit,
     onResetWorldTreeGrowth: (instanceId: String) -> Unit,
+    onTriggerWorldCharacterAction: (instanceId: String) -> Unit,
     onSetWorldInstanceScale: (instanceId: String, scaleMultiplier: Float) -> Unit,
     onAdjustWorldInstanceScale: (instanceId: String, deltaMultiplier: Float) -> Unit,
     onAdjustWorldComponentScale: (componentId: String, deltaMultiplier: Float) -> Unit,
@@ -883,7 +1045,7 @@ fun WorldSectionContent(
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = "Tap Add above to place Clouds, Butterflies, Birds, Stars, Sun, Moon, Living Trees, or Waterfalls — and control, resize, or duplicate them.",
+                    text = "Tap Add above to place Clouds, Butterflies, Birds, Stars, Sun, Moon, Living Trees, Waterfalls, or Characters — and control, resize, or duplicate them.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -942,6 +1104,9 @@ fun WorldSectionContent(
                                 )
                             }
 
+                            val isCharacterCard = def.id == WorldRegistry.ID_CHARACTERS
+                            val characterSpec = if (isCharacterCard) WorldRegistry.characterSpec(instance.variantIndex) else null
+
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -953,9 +1118,13 @@ fun WorldSectionContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = styleLabel,
+                                    text = if (characterSpec != null) {
+                                        "$styleLabel · ${characterSpec.actionDescription}"
+                                    } else {
+                                        styleLabel
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
+                                    maxLines = if (characterSpec != null) 2 else 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -1001,13 +1170,18 @@ fun WorldSectionContent(
 
                         HorizontalDivider(color = PetColors.ChampagneBorder, thickness = 1.dp)
 
-                        // Stop / Hold / Regrow controls
+                        // Stop / Hold / Regrow / Action controls
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val isTree = def.id == WorldRegistry.ID_TREES
+                            val charSpec = if (def.id == WorldRegistry.ID_CHARACTERS) {
+                                WorldRegistry.characterSpec(instance.variantIndex)
+                            } else {
+                                null
+                            }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (instance.isStopped) PetColors.ObsidianInk else PetColors.CardSurface,
@@ -1126,6 +1300,41 @@ fun WorldSectionContent(
                                         )
                                     }
                                 }
+                            } else if (charSpec != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = PetColors.CardSurface,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, PetColors.ChampagneBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onTriggerWorldCharacterAction(instance.instanceId)
+                                        }
+                                        .testTag("world_action_${instance.instanceId}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = "Trigger ${charSpec.actionLabel} for ${def.name} #$copyIndex",
+                                            tint = PetColors.GoldInk,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = charSpec.actionLabel,
+                                            fontFamily = CleanSansFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = PetColors.GoldInk,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -1194,12 +1403,13 @@ fun WorldSectionContent(
                         ) {
                             rowIndices.forEach { variantIdx ->
                                 val isCurrent = activeInstance?.variantIndex == variantIdx
+                                val isCharactersPicker = componentDef.id == WorldRegistry.ID_CHARACTERS
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (isCurrent) PetColors.ChampagneTint else PetColors.CanvasBackground,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .aspectRatio(0.9f)
+                                        .aspectRatio(if (isCharactersPicker) 0.80f else 0.9f)
                                         .clip(RoundedCornerShape(14.dp))
                                         .border(
                                             width = if (isCurrent) 2.dp else 1.dp,
@@ -1271,6 +1481,17 @@ fun WorldSectionContent(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            if (isCharactersPicker) {
+                                                Text(
+                                                    text = WorldRegistry.characterSpec(variantIdx).actionLabel,
+                                                    fontFamily = CleanSansFamily,
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontSize = 10.sp,
+                                                    color = PetColors.GoldInk,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }

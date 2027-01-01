@@ -60,6 +60,10 @@ import com.petsonscreen.app.model.PetCommandAction
 import com.petsonscreen.app.model.PetScale
 import com.petsonscreen.app.model.WorldMotionType
 import com.petsonscreen.app.model.WorldRegistry
+import com.petsonscreen.app.characters.CharacterAnimState
+import com.petsonscreen.app.characters.CharacterAudioManager
+import com.petsonscreen.app.sprites.CharacterCanvasRenderer
+import com.petsonscreen.app.sprites.CharacterRigCache
 import com.petsonscreen.app.sprites.PetSpriteCache
 import com.petsonscreen.app.sprites.TreeEcosystemCanvasRenderer
 import com.petsonscreen.app.sprites.WaterfallCanvasRenderer
@@ -95,6 +99,7 @@ class PetOverlayService : Service() {
     private val petViews = mutableListOf<OverlayPetEntry>()
     private val worldViews = mutableListOf<OverlayWorldEntry>()
     private val handledWorldRegrowSeqs = mutableMapOf<String, Long>()
+    private val handledWorldActionSeqs = mutableMapOf<String, Long>()
     private val lastSavedWorldGrowths = mutableMapOf<String, Float>()
     private var quickMenuView: View? = null
     private var quickMenuDismissRunnable: Runnable? = null
@@ -104,6 +109,7 @@ class PetOverlayService : Service() {
     private var ttsReady = false
     private var speechRecognizer: SpeechRecognizer? = null
     private val petChat = com.petsonscreen.app.ai.PetChat()
+    private var characterAudioManager: CharacterAudioManager? = null
     @Volatile
     private var petBrain: PetBrain? = null
 
@@ -168,6 +174,7 @@ class PetOverlayService : Service() {
                 }
             }
 
+            val allWorldSiblings = worldViews.map { it.world }
             worldViews.forEach { entry ->
                 val itemSizePx = WorldInstance.resolveItemSizePx(
                     baseSpriteSizePx = spritePx.toFloat(),
@@ -182,8 +189,18 @@ class PetOverlayService : Service() {
                     entry.params.width = itemSizePx
                     entry.params.height = itemSizePx
                 }
-                entry.world.tick(safe.widthF, safe.heightF, itemSizePx.toFloat(), currentPrefs.speed)
+                entry.world.tickWithEnvironment(
+                    playgroundWidth = safe.widthF,
+                    playgroundHeight = safe.heightF,
+                    itemSizePx = itemSizePx.toFloat(),
+                    speed = currentPrefs.speed,
+                    siblings = allWorldSiblings,
+                    siblingBaseSpritePx = spritePx.toFloat()
+                )
                 entry.world.clampToBounds(safe.widthF, safe.heightF, itemSizePx.toFloat())
+                entry.world.characterState?.drainAudioEvents()?.forEach { evt ->
+                    characterAudioManager?.handleEvent(evt)
+                }
                 if (entry.world.motionType == WorldMotionType.LIVING_TREE) {
                     val saved = lastSavedWorldGrowths[entry.world.instanceId] ?: entry.world.growthProgress
                     val hitFull = entry.world.growthProgress >= 0.999f && saved < 0.999f
@@ -243,6 +260,7 @@ class PetOverlayService : Service() {
                 petViews.forEach { it.view.visibility = View.VISIBLE }
             }
         )
+        characterAudioManager = CharacterAudioManager(this)
 
         // Defer TextToSpeech IPC binding until actually needed so overlay windows draw immediately
 
@@ -284,6 +302,8 @@ class PetOverlayService : Service() {
             repository.state.collectLatest { prefs ->
                 val prev = currentPrefs
                 currentPrefs = prefs
+                characterAudioManager?.setMuted(prefs.characterAudioMuted)
+                characterAudioManager?.setVolume(prefs.characterAudioVolume)
                 if (!prefs.enabled || !Settings.canDrawOverlays(this@PetOverlayService)) {
                     clearOverlayViews()
                     stopSelf()
@@ -375,6 +395,7 @@ class PetOverlayService : Service() {
         super.onLowMemory()
         PetSpriteCache.trimMemory()
         WorldSpriteCache.trimMemory()
+        CharacterRigCache.trimMemory()
     }
 
     override fun onDestroy() {
@@ -387,6 +408,8 @@ class PetOverlayService : Service() {
             ttsEngine?.shutdown()
         }
         ttsEngine = null
+        characterAudioManager?.release()
+        characterAudioManager = null
         emoteController.release()
         clearOverlayViews()
         serviceScope.cancel()
@@ -598,6 +621,12 @@ class PetOverlayService : Service() {
                         lastSavedWorldGrowths[cfg.instanceId] = WorldRegistry.TREE_INITIAL_GROWTH
                     }
                     handledWorldRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
+                    val prevActionSeq = handledWorldActionSeqs[cfg.instanceId] ?: cfg.actionTriggerSeq
+                    if (cfg.actionTriggerSeq > prevActionSeq) {
+                        entry.world.isStopped = false
+                        entry.world.characterState?.triggerSignatureAction()
+                    }
+                    handledWorldActionSeqs[cfg.instanceId] = cfg.actionTriggerSeq
                     val itemSizePx = WorldInstance.resolveItemSizePx(
                         baseSpriteSizePx = baseSpritePx,
                         scaleMultiplier = entry.world.scaleMultiplier,
@@ -619,12 +648,14 @@ class PetOverlayService : Service() {
 
         clearWorldViewsOnly()
         handledWorldRegrowSeqs.clear()
+        handledWorldActionSeqs.clear()
         lastSavedWorldGrowths.clear()
         val safe = computeSafeDisplayBounds()
         val baseSpritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
 
         configs.forEachIndexed { idx, cfg ->
             handledWorldRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
+            handledWorldActionSeqs[cfg.instanceId] = cfg.actionTriggerSeq
             lastSavedWorldGrowths[cfg.instanceId] = cfg.growthProgress
             val itemSizePx = WorldInstance.resolveItemSizePx(
                 baseSpriteSizePx = baseSpritePx,
@@ -1426,6 +1457,8 @@ class PetOverlayService : Service() {
         val def = WorldRegistry.findComponent(entry.world.componentId)
         val hasMultiVariants = (def?.variantCount ?: 1) > 1
         val isLivingTree = entry.world.motionType == WorldMotionType.LIVING_TREE
+        val isCharacter = entry.world.motionType == WorldMotionType.CHARACTER_ACTION && entry.world.characterState != null
+        val charSpec = if (isCharacter) WorldRegistry.characterSpec(entry.world.variantIndex) else null
 
         entry.world.isMenuOpen = true
         activeMenuWorld = entry.world
@@ -1501,6 +1534,15 @@ class PetOverlayService : Service() {
                 dismissQuickMenu()
             }
         }
+        if (charSpec != null) {
+            addActionText(topRow, charSpec.actionLabel, Color.parseColor("#9EE6FF")) {
+                entry.world.isStopped = false
+                entry.world.characterState?.triggerSignatureAction()
+                repository.triggerWorldCharacterAction(entry.world.instanceId)
+                entry.view.invalidate()
+                dismissQuickMenu()
+            }
+        }
         addActionText(topRow, "Remove", Color.parseColor("#FF9B9B")) {
             dismissQuickMenu()
             repository.removeWorldInstance(entry.world.instanceId)
@@ -1530,10 +1572,24 @@ class PetOverlayService : Service() {
         ) {
             val nextHeld = !entry.world.isHeld
             entry.world.isHeld = nextHeld
+            entry.world.characterState?.onHoldChanged(nextHeld)
             holdBtn.text = if (nextHeld) "Float" else "Hold"
             holdBtn.setTextColor(if (nextHeld) Color.parseColor("#80D8FF") else Color.WHITE)
             repository.setWorldInstanceHold(entry.world.instanceId, nextHeld)
             entry.view.invalidate()
+        }
+        if (isCharacter) {
+            addActionText(stateRow, "Dance", Color.parseColor("#FFC1E3")) {
+                entry.world.isStopped = false
+                entry.world.characterState?.setQuickState(CharacterAnimState.DANCING)
+                entry.world.characterState?.drainAudioEvents()?.forEach { characterAudioManager?.handleEvent(it) }
+                dismissQuickMenu()
+            }
+            addActionText(stateRow, "Rest", Color.parseColor("#B3E5FC")) {
+                entry.world.isStopped = false
+                entry.world.characterState?.setQuickState(CharacterAnimState.SITTING)
+                dismissQuickMenu()
+            }
         }
         if (isLivingTree) {
             val growthPct = (entry.world.growthProgress * 100f).roundToInt().coerceIn(25, 100)
@@ -1582,7 +1638,7 @@ class PetOverlayService : Service() {
         pill.addView(makeDivider())
         pill.addView(sizeRow)
 
-        val estW = (if (hasMultiVariants || isLivingTree) 330 else 280) * density
+        val estW = (if (charSpec != null) 356 else if (hasMultiVariants || isLivingTree) 330 else 280) * density
         val estH = (156 * density).roundToInt()
         val pillW = estW.roundToInt().coerceAtMost(safe.width - (16 * density).roundToInt())
         val itemCenterX = entry.params.x + entry.params.width * 0.5f
@@ -1815,6 +1871,7 @@ class PetOverlayService : Service() {
         private var lastRawY = 0f
         private var maxDragDistance = 0f
         private var downTimeMs = 0L
+        private var lastTapUpMs = 0L
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -1829,6 +1886,24 @@ class PetOverlayService : Service() {
             ) {
                 if (isAttachedToWindow) invalidate()
             }
+
+            if (world.characterState != null) {
+                val rig = CharacterRigCache.getRigFastOrQueue(context, world.variantIndex) {
+                    if (isAttachedToWindow) invalidate()
+                }
+                if (rig != null || !WorldSpriteCache.isPlaceholder(bmp)) {
+                    CharacterCanvasRenderer.draw(
+                        canvas = canvas,
+                        width = width.toFloat(),
+                        height = height.toFloat(),
+                        characterBitmap = bmp,
+                        world = world,
+                        rigAssets = rig
+                    )
+                }
+                return
+            }
+
             if (WorldSpriteCache.isPlaceholder(bmp)) return
 
             if (world.treeEcosystem != null) {
@@ -1891,6 +1966,9 @@ class PetOverlayService : Service() {
                     val safe = computeSafeDisplayBounds()
                     val itemPx = width.toFloat().coerceAtLeast(16f)
                     world.dragBy(dx, dy, safe.widthF, safe.heightF, itemPx)
+                    world.characterState?.drainAudioEvents()?.forEach { evt ->
+                        characterAudioManager?.handleEvent(evt)
+                    }
                     val maxX = (safe.left + safe.width - itemPx.roundToInt()).coerceAtLeast(safe.left)
                     val maxY = (safe.top + safe.height - itemPx.roundToInt()).coerceAtLeast(safe.top)
                     params.x = (safe.left + world.x.roundToInt()).coerceIn(safe.left, maxX)
@@ -1905,8 +1983,30 @@ class PetOverlayService : Service() {
                     val elapsed = now - downTimeMs
                     val tapSlop = 6f * resources.displayMetrics.density
                     if (maxDragDistance < tapSlop && elapsed < 420L) {
-                        worldViews.firstOrNull { it.view === this }?.let { showWorldQuickMenu(it) }
+                        val cState = world.characterState
+                        if (cState != null && now - lastTapUpMs <= 320L) {
+                            lastTapUpMs = 0L
+                            world.isStopped = false
+                            cState.onDoubleTap()
+                            cState.drainAudioEvents().forEach { evt ->
+                                characterAudioManager?.handleEvent(evt)
+                            }
+                            repository.triggerWorldCharacterAction(world.instanceId)
+                            dismissQuickMenu()
+                        } else {
+                            lastTapUpMs = now
+                            if (cState != null) {
+                                cState.onSingleTap((event.x / width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                                cState.drainAudioEvents().forEach { evt ->
+                                    characterAudioManager?.handleEvent(evt)
+                                }
+                            }
+                            worldViews.firstOrNull { it.view === this }?.let { showWorldQuickMenu(it) }
+                        }
                     } else {
+                        world.characterState?.drainAudioEvents()?.forEach { evt ->
+                            characterAudioManager?.handleEvent(evt)
+                        }
                         val safe = computeSafeDisplayBounds()
                         val itemPx = width.toFloat().coerceAtLeast(16f)
                         val (xf, yf) = world.normalizedPosition(safe.widthF, safe.heightF, itemPx)

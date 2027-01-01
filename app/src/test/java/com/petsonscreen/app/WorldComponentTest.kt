@@ -13,7 +13,7 @@ import java.io.File
 class WorldComponentTest {
 
     @Test
-    fun worldRegistry_containsAllEightComponentsAndValidAssetPaths() {
+    fun worldRegistry_containsAllNineComponentsAndValidAssetPaths() {
         val ids = WorldRegistry.components.map { it.id }
         assertEquals(
             listOf(
@@ -24,7 +24,8 @@ class WorldComponentTest {
                 WorldRegistry.ID_SUN,
                 WorldRegistry.ID_MOON,
                 WorldRegistry.ID_TREES,
-                WorldRegistry.ID_WATERFALLS
+                WorldRegistry.ID_WATERFALLS,
+                WorldRegistry.ID_CHARACTERS
             ),
             ids
         )
@@ -284,5 +285,60 @@ class WorldComponentTest {
         assertEquals(WorldRegistry.ID_WATERFALLS, dup.componentId)
         assertNotEquals(wfCfg.instanceId, dup.instanceId)
         assertEquals(wfCfg.variantIndex, dup.variantIndex)
+    }
+
+    @Test
+    fun characters_haveUniqueStylesAndTriggerSignatureActions() {
+        val charDef = WorldRegistry.findComponent(WorldRegistry.ID_CHARACTERS)!!
+        assertEquals(10, charDef.variantCount)
+        assertEquals(10, charDef.variantNames.size)
+
+        val styles = (0 until charDef.variantCount).map { WorldRegistry.characterSpec(it).style }.toSet()
+        val actionLabels = (0 until charDef.variantCount).map { WorldRegistry.characterSpec(it).actionLabel }.toSet()
+        assertEquals(10, styles.size)
+        assertEquals(10, actionLabels.size)
+
+        val stageW = 1080f
+        val stageH = 1920f
+
+        for (variant in 0 until charDef.variantCount) {
+            val cfg = WorldRegistry.createInstance(WorldRegistry.ID_CHARACTERS, emptyList(), preferredVariant = variant)!!
+            val itemPx = WorldInstance.resolveItemSizePx(120f, cfg.scaleMultiplier, stageW, stageH)
+            val inst = WorldInstance(cfg, stageW, stageH, itemPx, variant)
+            val state = inst.characterState
+            assertNotNull(state)
+            assertEquals(WorldRegistry.characterSpec(variant).style, state!!.spec.style)
+
+            state.triggerSignatureAction()
+            assertTrue(state.actionActive)
+            repeat(45) {
+                inst.tick(stageW, stageH, itemPx, speed = 1.6f)
+                assertTrue(inst.x in 0f..(stageW - itemPx + 0.01f))
+                assertTrue(inst.y in 0f..(stageH - itemPx + 0.01f))
+            }
+            assertTrue("Expected particles or rings for variant $variant", state.particles.isNotEmpty() || state.rings.isNotEmpty())
+        }
+
+        // Held character stays anchored while performing signature action; stopped freezes it
+        val cfg = WorldRegistry.createInstance(WorldRegistry.ID_CHARACTERS, emptyList(), preferredVariant = 8)!!
+        val itemPx = WorldInstance.resolveItemSizePx(120f, cfg.scaleMultiplier, stageW, stageH)
+        val ch = WorldInstance(cfg, stageW, stageH, itemPx, 0)
+        ch.isHeld = true
+        val heldX = ch.x
+        val heldY = ch.y
+        ch.characterState!!.triggerSignatureAction()
+        repeat(30) {
+            ch.tick(stageW, stageH, itemPx, speed = 1.6f)
+        }
+        assertEquals(heldX, ch.x, 0.01f)
+        assertEquals(heldY, ch.y, 0.01f)
+        assertTrue(ch.characterState!!.particles.isNotEmpty() || ch.characterState!!.rings.isNotEmpty())
+
+        ch.isStopped = true
+        val frozenElapsed = ch.characterState!!.elapsedSec
+        repeat(20) {
+            ch.tick(stageW, stageH, itemPx, speed = 2.0f)
+        }
+        assertEquals(frozenElapsed, ch.characterState!!.elapsedSec, 0.001f)
     }
 }

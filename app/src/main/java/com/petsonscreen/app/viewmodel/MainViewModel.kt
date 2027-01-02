@@ -431,6 +431,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.triggerWorldCharacterAction(instanceId)
     }
 
+    fun triggerWorldDragonCommand(instanceId: String, command: String) {
+        repository.triggerWorldDragonCommand(instanceId, command)
+    }
+
     fun setWorldInstanceScale(instanceId: String, scaleMultiplier: Float) {
         repository.setWorldInstanceScale(instanceId, scaleMultiplier)
     }

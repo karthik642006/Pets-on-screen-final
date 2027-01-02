@@ -83,6 +83,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.petsonscreen.app.characters.CharacterAnimState
 import com.petsonscreen.app.characters.CharacterAudioManager
+import com.petsonscreen.app.characters.SiblingSpatialInfo
+import com.petsonscreen.app.dragons.DragonFlightState
+import com.petsonscreen.app.dragons.DragonRegistry
+import com.petsonscreen.app.engine.DragonRidingCoordinator
 import com.petsonscreen.app.engine.TICK_MS
 import com.petsonscreen.app.engine.WorldInstance
 import com.petsonscreen.app.model.WorldComponentDef
@@ -91,6 +95,8 @@ import com.petsonscreen.app.model.WorldMotionType
 import com.petsonscreen.app.model.WorldRegistry
 import com.petsonscreen.app.sprites.CharacterCanvasRenderer
 import com.petsonscreen.app.sprites.CharacterRigCache
+import com.petsonscreen.app.sprites.DragonCanvasRenderer
+import com.petsonscreen.app.sprites.DragonRigCache
 import com.petsonscreen.app.sprites.TreeEcosystemCanvasRenderer
 import com.petsonscreen.app.sprites.WaterfallCanvasRenderer
 import com.petsonscreen.app.sprites.WorldSpriteCache
@@ -283,6 +289,85 @@ fun LivingCharacterSpriteCanvas(
 }
 
 @Composable
+fun LivingDragonSpriteCanvas(
+    world: WorldInstance,
+    riderWorld: WorldInstance?,
+    tickSignal: Int,
+    targetSizePx: Int,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var cacheVersion by remember(world.componentId, world.variantIndex, targetSizePx) {
+        mutableIntStateOf(0)
+    }
+    val dragonBitmap = remember(world.componentId, world.variantIndex, targetSizePx, cacheVersion) {
+        WorldSpriteCache.getBitmapFrameFastOrQueue(
+            context = context,
+            componentId = world.componentId,
+            variantIndex = world.variantIndex,
+            targetSizePx = targetSizePx
+        ) {
+            cacheVersion++
+        }
+    }
+    val dragonRigAssets = remember(world.variantIndex, cacheVersion) {
+        DragonRigCache.getRigFastOrQueue(context, world.variantIndex) {
+            cacheVersion++
+        }
+    }
+
+    val riderVariant = riderWorld?.variantIndex ?: -1
+    val riderSizeTarget = (targetSizePx * 0.55f).roundToInt().coerceAtLeast(48)
+    var riderCacheVersion by remember(riderVariant, riderSizeTarget) { mutableIntStateOf(0) }
+    val riderBitmap = remember(riderVariant, riderSizeTarget, riderCacheVersion) {
+        if (riderWorld != null) {
+            WorldSpriteCache.getBitmapFrameFastOrQueue(
+                context = context,
+                componentId = riderWorld.componentId,
+                variantIndex = riderVariant,
+                targetSizePx = riderSizeTarget
+            ) {
+                riderCacheVersion++
+            }
+        } else {
+            null
+        }
+    }
+    val riderRigAssets = remember(riderVariant, riderCacheVersion) {
+        if (riderWorld != null) {
+            CharacterRigCache.getRigFastOrQueue(context, riderVariant) {
+                riderCacheVersion++
+            }
+        } else {
+            null
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val tickRead = tickSignal
+        val verRead = cacheVersion
+        val rVerRead = riderCacheVersion
+        if (tickRead >= 0 && verRead >= 0 && rVerRead >= 0 &&
+            (!WorldSpriteCache.isPlaceholder(dragonBitmap) || dragonRigAssets != null)
+        ) {
+            drawIntoCanvas { canvas ->
+                DragonCanvasRenderer.draw(
+                    canvas = canvas.nativeCanvas,
+                    width = size.width,
+                    height = size.height,
+                    dragonBitmap = dragonBitmap,
+                    world = world,
+                    frameAssets = dragonRigAssets,
+                    riderWorld = riderWorld,
+                    riderBitmap = riderBitmap?.takeIf { !WorldSpriteCache.isPlaceholder(it) } ?: riderBitmap,
+                    riderRigAssets = riderRigAssets
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun WorldStageOverlayLayer(
     worldConfigs: List<WorldInstanceConfig>,
     baseSpritePx: Float,
@@ -298,6 +383,7 @@ fun WorldStageOverlayLayer(
     onToggleStopped: (String, Boolean) -> Unit = { _, _ -> },
     onResetTreeGrowth: (String) -> Unit = {},
     onTriggerCharacterAction: (String) -> Unit = {},
+    onTriggerDragonCommand: (String, String) -> Unit = { _, _ -> },
     onUpdateGrowth: (String, Float) -> Unit = { _, _ -> },
     onAdjustScale: (String, Float) -> Unit = { _, _ -> },
     onRemoveWorld: (String) -> Unit = {},
@@ -321,6 +407,7 @@ fun WorldStageOverlayLayer(
     val worldIdsKey = worldConfigs.map { it.instanceId }
     val handledRegrowSeqs = remember { mutableStateMapOf<String, Long>() }
     val handledActionSeqs = remember { mutableStateMapOf<String, Long>() }
+    val handledDragonCmdSeqs = remember { mutableStateMapOf<String, Long>() }
     val lastSavedGrowths = remember { mutableStateMapOf<String, Float>() }
     val instances = remember(worldIdsKey) {
         mutableStateListOf<WorldInstance>().apply {
@@ -333,6 +420,7 @@ fun WorldStageOverlayLayer(
                 )
                 handledRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
                 handledActionSeqs[cfg.instanceId] = cfg.actionTriggerSeq
+                handledDragonCmdSeqs[cfg.instanceId] = cfg.dragonCommandSeq
                 lastSavedGrowths[cfg.instanceId] = cfg.growthProgress
                 add(
                     WorldInstance(
@@ -347,7 +435,7 @@ fun WorldStageOverlayLayer(
         }
     }
 
-    // Keep live variant/hold/stop/scale/regrow/action sync without recreating instances so movement stays smooth
+    // Keep live variant/hold/stop/scale/regrow/action/dragon sync without recreating instances so movement stays smooth
     LaunchedEffect(worldConfigs) {
         worldConfigs.forEach { cfg ->
             instances.firstOrNull { it.instanceId == cfg.instanceId }?.let { inst ->
@@ -369,6 +457,45 @@ fun WorldStageOverlayLayer(
                     inst.characterState?.triggerSignatureAction()
                 }
                 handledActionSeqs[cfg.instanceId] = cfg.actionTriggerSeq
+                val prevDragonSeq = handledDragonCmdSeqs[cfg.instanceId] ?: cfg.dragonCommandSeq
+                if (cfg.dragonCommandSeq > prevDragonSeq) {
+                    inst.isStopped = false
+                    val dState = inst.dragonState
+                    if (dState != null) {
+                        val sizePx = WorldInstance.resolveItemSizePx(
+                            baseSpritePx, inst.scaleMultiplier, stageWidthPx, stageHeightPx
+                        )
+                        val maxX = (stageWidthPx - sizePx).coerceAtLeast(0f)
+                        val maxY = (stageHeightPx - sizePx).coerceAtLeast(0f)
+                        fun buildSibInfos() = instances.filter { it.instanceId != inst.instanceId }.map { sib ->
+                            val sPx = WorldInstance.resolveItemSizePx(baseSpritePx, sib.scaleMultiplier, stageWidthPx, stageHeightPx)
+                            SiblingSpatialInfo(
+                                instanceId = sib.instanceId,
+                                componentId = sib.componentId,
+                                variantIndex = sib.variantIndex,
+                                centerX = sib.x + sPx * 0.5f,
+                                centerY = sib.y + sPx * 0.5f,
+                                radiusPx = sPx * 0.5f,
+                                label = WorldRegistry.variantLabel(sib.componentId, sib.variantIndex)
+                            )
+                        }
+                        when (cfg.dragonCommand.uppercase()) {
+                            "ROAR" -> dState.triggerRoar()
+                            "DIVE" -> dState.triggerDive(inst.x, inst.y, maxX, maxY)
+                            "WALK" -> dState.triggerWalk(inst.x, inst.y, maxX, maxY, sizePx, buildSibInfos())
+                            "TOGGLE_LAND_TAKEOFF" -> {
+                                dState.toggleLandOrTakeOff(inst.x, inst.y, maxX, maxY, sizePx, buildSibInfos())
+                            }
+                            "TOGGLE_RIDE" -> {
+                                DragonRidingCoordinator.toggleRideForInstance(
+                                    inst, instances, stageWidthPx, stageHeightPx, baseSpritePx
+                                )
+                            }
+                        }
+                        dState.drainAudioEvents().forEach { audioManager.handleEvent(it) }
+                    }
+                }
+                handledDragonCmdSeqs[cfg.instanceId] = cfg.dragonCommandSeq
             }
         }
     }
@@ -408,6 +535,9 @@ fun WorldStageOverlayLayer(
                     inst.characterState?.drainAudioEvents()?.forEach { evt ->
                         audioManager.handleEvent(evt)
                     }
+                    inst.dragonState?.drainAudioEvents()?.forEach { evt ->
+                        audioManager.handleEvent(evt)
+                    }
                     if (inst.motionType == WorldMotionType.LIVING_TREE) {
                         val saved = lastSavedGrowths[inst.instanceId] ?: inst.growthProgress
                         val hitFull = inst.growthProgress >= 0.999f && saved < 0.999f
@@ -426,6 +556,9 @@ fun WorldStageOverlayLayer(
     val currentTick = tickCounter
     if (currentTick >= 0) {
         instances.forEach { inst ->
+            // Mounted characters render inside their dragon's canvas between wings
+            if (inst.characterState?.mountedDragonId != null) return@forEach
+
             val itemSizePx = WorldInstance.resolveItemSizePx(
                 baseSpritePx, inst.scaleMultiplier, stageWidthPx, stageHeightPx
             )
@@ -457,6 +590,7 @@ fun WorldStageOverlayLayer(
                                                     val now = change.uptimeMillis
                                                     val prevTap = lastTapTimes[inst.instanceId] ?: 0L
                                                     val cState = inst.characterState
+                                                    val dState = inst.dragonState
                                                     if (cState != null && now - prevTap <= 320L) {
                                                         lastTapTimes[inst.instanceId] = 0L
                                                         inst.isStopped = false
@@ -466,6 +600,14 @@ fun WorldStageOverlayLayer(
                                                         }
                                                         onTriggerCharacterAction(inst.instanceId)
                                                         activeWorldMenuId = null
+                                                    } else if (dState != null && now - prevTap <= 320L) {
+                                                        lastTapTimes[inst.instanceId] = 0L
+                                                        inst.isStopped = false
+                                                        dState.onDoubleTap()
+                                                        dState.drainAudioEvents().forEach { evt ->
+                                                            audioManager.handleEvent(evt)
+                                                        }
+                                                        activeWorldMenuId = null
                                                     } else {
                                                         lastTapTimes[inst.instanceId] = now
                                                         if (cState != null) {
@@ -474,10 +616,28 @@ fun WorldStageOverlayLayer(
                                                                 audioManager.handleEvent(evt)
                                                             }
                                                         }
+                                                        if (dState != null) {
+                                                            dState.onSingleTap((downPos.x / itemSizePx.coerceAtLeast(1f)).coerceIn(0f, 1f))
+                                                            dState.drainAudioEvents().forEach { evt ->
+                                                                audioManager.handleEvent(evt)
+                                                            }
+                                                        }
                                                         activeWorldMenuId = inst.instanceId
                                                     }
                                                 } else {
+                                                    if (inst.motionType == WorldMotionType.CHARACTER_ACTION) {
+                                                        DragonRidingCoordinator.tryMountOnDragDrop(
+                                                            dropped = inst,
+                                                            allInstances = instances,
+                                                            stageW = stageWidthPx,
+                                                            stageH = stageHeightPx,
+                                                            baseSpritePx = baseSpritePx
+                                                        )
+                                                    }
                                                     inst.characterState?.drainAudioEvents()?.forEach { evt ->
+                                                        audioManager.handleEvent(evt)
+                                                    }
+                                                    inst.dragonState?.drainAudioEvents()?.forEach { evt ->
                                                         audioManager.handleEvent(evt)
                                                     }
                                                     val (xf, yf) = inst.normalizedPosition(
@@ -496,6 +656,9 @@ fun WorldStageOverlayLayer(
                                             if (dist > maxDrag) maxDrag = dist
                                             inst.dragBy(delta.x, delta.y, stageWidthPx, stageHeightPx, itemSizePx)
                                             inst.characterState?.drainAudioEvents()?.forEach { evt ->
+                                                audioManager.handleEvent(evt)
+                                            }
+                                            inst.dragonState?.drainAudioEvents()?.forEach { evt ->
                                                 audioManager.handleEvent(evt)
                                             }
                                             change.consume()
@@ -529,6 +692,17 @@ fun WorldStageOverlayLayer(
                         targetSizePx = itemSizePx.roundToInt().coerceAtLeast(64),
                         modifier = Modifier.fillMaxSize()
                     )
+                } else if (inst.motionType == WorldMotionType.DRAGON_FLIGHT && inst.dragonState != null) {
+                    val mountedRider = inst.dragonState?.riderInstanceId?.let { rid ->
+                        instances.firstOrNull { it.instanceId == rid }
+                    }
+                    LivingDragonSpriteCanvas(
+                        world = inst,
+                        riderWorld = mountedRider,
+                        tickSignal = currentTick,
+                        targetSizePx = itemSizePx.roundToInt().coerceAtLeast(96),
+                        modifier = Modifier.fillMaxSize()
+                    )
                 } else {
                     WorldSpriteFrame(
                         componentId = inst.componentId,
@@ -553,11 +727,14 @@ fun WorldStageOverlayLayer(
                 val hasMultiVariants = (def?.variantCount ?: 1) > 1
                 val isLivingTree = target.motionType == WorldMotionType.LIVING_TREE
                 val isCharacter = target.motionType == WorldMotionType.CHARACTER_ACTION && target.characterState != null
+                val isDragon = target.motionType == WorldMotionType.DRAGON_FLIGHT && target.dragonState != null
+                val hasAnyDragon = instances.any { it.motionType == WorldMotionType.DRAGON_FLIGHT && !it.isStopped }
+                val hasAnyHero = instances.any { it.motionType == WorldMotionType.CHARACTER_ACTION && !it.isStopped }
                 val charSpec = if (isCharacter) WorldRegistry.characterSpec(target.variantIndex) else null
                 val itemSizePx = WorldInstance.resolveItemSizePx(
                     baseSpritePx, target.scaleMultiplier, stageWidthPx, stageHeightPx
                 )
-                val menuWidthPx = with(density) { (if (isCharacter) 340.dp else 312.dp).toPx() }
+                val menuWidthPx = with(density) { (if (isCharacter || isDragon) 348.dp else 312.dp).toPx() }
                 val menuHeightPx = with(density) { 154.dp.toPx() }
                 val menuX = (target.x + itemSizePx * 0.5f - menuWidthPx * 0.5f)
                     .coerceIn(12f, (stageWidthPx - menuWidthPx - 12f).coerceAtLeast(12f))
@@ -631,6 +808,40 @@ fun WorldStageOverlayLayer(
                                     activeWorldMenuId = null
                                 }
                             }
+                            if (isDragon) {
+                                VerticalDivider(
+                                    modifier = Modifier.height(18.dp),
+                                    thickness = 1.dp,
+                                    color = Color(0xFF353A47)
+                                )
+                                WorldQuickActionPill(
+                                    label = "Roar",
+                                    textColor = Color(0xFFFFB74D),
+                                    testTag = "world_quick_roar_${target.instanceId}"
+                                ) {
+                                    target.isStopped = false
+                                    target.dragonState?.triggerRoar()
+                                    target.dragonState?.drainAudioEvents()?.forEach { audioManager.handleEvent(it) }
+                                    activeWorldMenuId = null
+                                }
+                                VerticalDivider(
+                                    modifier = Modifier.height(18.dp),
+                                    thickness = 1.dp,
+                                    color = Color(0xFF353A47)
+                                )
+                                WorldQuickActionPill(
+                                    label = "Dive",
+                                    textColor = Color(0xFF9EE6FF),
+                                    testTag = "world_quick_dive_${target.instanceId}"
+                                ) {
+                                    target.isStopped = false
+                                    val maxX = (stageWidthPx - itemSizePx).coerceAtLeast(0f)
+                                    val maxY = (stageHeightPx - itemSizePx).coerceAtLeast(0f)
+                                    target.dragonState?.triggerDive(target.x, target.y, maxX, maxY)
+                                    target.dragonState?.drainAudioEvents()?.forEach { audioManager.handleEvent(it) }
+                                    activeWorldMenuId = null
+                                }
+                            }
                             VerticalDivider(
                                 modifier = Modifier.height(18.dp),
                                 thickness = 1.dp,
@@ -672,6 +883,7 @@ fun WorldStageOverlayLayer(
                                 val nextHeld = !target.isHeld
                                 target.isHeld = nextHeld
                                 target.characterState?.onHoldChanged(nextHeld)
+                                target.dragonState?.onHoldChanged(nextHeld)
                                 onToggleHold(target.instanceId, nextHeld)
                             }
                             if (isCharacter) {
@@ -695,6 +907,95 @@ fun WorldStageOverlayLayer(
                                     target.isStopped = false
                                     target.characterState?.setQuickState(CharacterAnimState.SITTING)
                                     activeWorldMenuId = null
+                                }
+                                if (hasAnyDragon) {
+                                    VerticalDivider(
+                                        modifier = Modifier.height(18.dp),
+                                        thickness = 1.dp,
+                                        color = Color(0xFF353A47)
+                                    )
+                                    WorldQuickActionPill(
+                                        label = "Ride",
+                                        textColor = Color(0xFFFFD54F),
+                                        testTag = "world_quick_ride_${target.instanceId}"
+                                    ) {
+                                        DragonRidingCoordinator.toggleRideForInstance(
+                                            target, instances, stageWidthPx, stageHeightPx, baseSpritePx
+                                        )
+                                        target.characterState?.drainAudioEvents()?.forEach { audioManager.handleEvent(it) }
+                                        activeWorldMenuId = null
+                                    }
+                                }
+                            }
+                            if (isDragon) {
+                                val dState = target.dragonState!!
+                                val isGrounded = dState.flightState == DragonFlightState.LANDED ||
+                                    dState.flightState == DragonFlightState.WALKING ||
+                                    dState.flightState == DragonFlightState.RESTING ||
+                                    dState.flightState == DragonFlightState.SWOOP_LANDING
+                                fun collectSiblings() = instances.filter { it.instanceId != target.instanceId }.map { sib ->
+                                    val sPx = WorldInstance.resolveItemSizePx(baseSpritePx, sib.scaleMultiplier, stageWidthPx, stageHeightPx)
+                                    SiblingSpatialInfo(
+                                        instanceId = sib.instanceId,
+                                        componentId = sib.componentId,
+                                        variantIndex = sib.variantIndex,
+                                        centerX = sib.x + sPx * 0.5f,
+                                        centerY = sib.y + sPx * 0.5f,
+                                        radiusPx = sPx * 0.5f,
+                                        label = WorldRegistry.variantLabel(sib.componentId, sib.variantIndex)
+                                    )
+                                }
+                                VerticalDivider(
+                                    modifier = Modifier.height(18.dp),
+                                    thickness = 1.dp,
+                                    color = Color(0xFF353A47)
+                                )
+                                WorldQuickActionPill(
+                                    label = "Walk",
+                                    textColor = Color(0xFFB9F6CA),
+                                    testTag = "world_quick_walk_${target.instanceId}"
+                                ) {
+                                    target.isStopped = false
+                                    val maxX = (stageWidthPx - itemSizePx).coerceAtLeast(0f)
+                                    val maxY = (stageHeightPx - itemSizePx).coerceAtLeast(0f)
+                                    dState.triggerWalk(target.x, target.y, maxX, maxY, itemSizePx, collectSiblings())
+                                    dState.drainAudioEvents().forEach { audioManager.handleEvent(it) }
+                                    activeWorldMenuId = null
+                                }
+                                VerticalDivider(
+                                    modifier = Modifier.height(18.dp),
+                                    thickness = 1.dp,
+                                    color = Color(0xFF353A47)
+                                )
+                                WorldQuickActionPill(
+                                    label = if (isGrounded) "Take Off" else "Land",
+                                    textColor = Color(0xFF80E5B5),
+                                    testTag = "world_quick_land_${target.instanceId}"
+                                ) {
+                                    target.isStopped = false
+                                    val maxX = (stageWidthPx - itemSizePx).coerceAtLeast(0f)
+                                    val maxY = (stageHeightPx - itemSizePx).coerceAtLeast(0f)
+                                    dState.toggleLandOrTakeOff(target.x, target.y, maxX, maxY, itemSizePx, collectSiblings())
+                                    dState.drainAudioEvents().forEach { audioManager.handleEvent(it) }
+                                    activeWorldMenuId = null
+                                }
+                                if (hasAnyHero || dState.riderInstanceId != null) {
+                                    VerticalDivider(
+                                        modifier = Modifier.height(18.dp),
+                                        thickness = 1.dp,
+                                        color = Color(0xFF353A47)
+                                    )
+                                    WorldQuickActionPill(
+                                        label = if (dState.riderInstanceId != null) "Dismount" else "Ride",
+                                        textColor = Color(0xFFFFD54F),
+                                        testTag = "world_quick_rider_${target.instanceId}"
+                                    ) {
+                                        DragonRidingCoordinator.toggleRideForInstance(
+                                            target, instances, stageWidthPx, stageHeightPx, baseSpritePx
+                                        )
+                                        dState.drainAudioEvents().forEach { audioManager.handleEvent(it) }
+                                        activeWorldMenuId = null
+                                    }
                                 }
                             }
                             if (isLivingTree) {
@@ -759,6 +1060,7 @@ fun WorldStageOverlayLayer(
 private fun WorldQuickActionPill(
     label: String,
     textColor: Color,
+    testTag: String? = null,
     onClick: () -> Unit
 ) {
     Box(
@@ -766,7 +1068,8 @@ private fun WorldQuickActionPill(
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -790,6 +1093,7 @@ fun WorldSectionContent(
     onToggleWorldInstanceStopped: (instanceId: String, isStopped: Boolean) -> Unit,
     onResetWorldTreeGrowth: (instanceId: String) -> Unit,
     onTriggerWorldCharacterAction: (instanceId: String) -> Unit,
+    onTriggerWorldDragonCommand: (instanceId: String, command: String) -> Unit = { _, _ -> },
     onSetWorldInstanceScale: (instanceId: String, scaleMultiplier: Float) -> Unit,
     onAdjustWorldInstanceScale: (instanceId: String, deltaMultiplier: Float) -> Unit,
     onAdjustWorldComponentScale: (componentId: String, deltaMultiplier: Float) -> Unit,
@@ -1045,7 +1349,7 @@ fun WorldSectionContent(
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = "Tap Add above to place Clouds, Butterflies, Birds, Stars, Sun, Moon, Living Trees, Waterfalls, or Characters — and control, resize, or duplicate them.",
+                    text = "Tap Add above to place Clouds, Butterflies, Birds, Stars, Sun, Moon, Living Trees, Waterfalls, Characters, or Dragons — and control, resize, or duplicate them.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -1105,7 +1409,9 @@ fun WorldSectionContent(
                             }
 
                             val isCharacterCard = def.id == WorldRegistry.ID_CHARACTERS
+                            val isDragonCard = def.id == WorldRegistry.ID_DRAGONS
                             val characterSpec = if (isCharacterCard) WorldRegistry.characterSpec(instance.variantIndex) else null
+                            val dragonSpec = if (isDragonCard) DragonRegistry.forVariant(instance.variantIndex) else null
 
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -1118,10 +1424,10 @@ fun WorldSectionContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (characterSpec != null) {
-                                        "$styleLabel · ${characterSpec.actionDescription}"
-                                    } else {
-                                        styleLabel
+                                    text = when {
+                                        characterSpec != null -> "$styleLabel · ${characterSpec.actionDescription}"
+                                        dragonSpec != null -> "$styleLabel · ${dragonSpec.title}"
+                                        else -> styleLabel
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = if (characterSpec != null) 2 else 1,
@@ -1335,6 +1641,156 @@ fun WorldSectionContent(
                                         )
                                     }
                                 }
+                            } else if (def.id == WorldRegistry.ID_DRAGONS) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = PetColors.CardSurface,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, PetColors.ChampagneBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onTriggerWorldDragonCommand(instance.instanceId, "ROAR")
+                                        }
+                                        .testTag("world_dragon_roar_${instance.instanceId}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = "Roar ${def.name} #$copyIndex",
+                                            tint = PetColors.GoldInk,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Roar",
+                                            fontFamily = CleanSansFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = PetColors.GoldInk,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = PetColors.CardSurface,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, PetColors.ChampagneBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onTriggerWorldDragonCommand(instance.instanceId, "TOGGLE_LAND_TAKEOFF")
+                                        }
+                                        .testTag("world_dragon_flight_${instance.instanceId}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Land / Fly",
+                                            fontFamily = CleanSansFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = PetColors.ObsidianInk,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (def.id == WorldRegistry.ID_DRAGONS) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = PetColors.CardSurface,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, PetColors.ChampagneBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onTriggerWorldDragonCommand(instance.instanceId, "DIVE")
+                                        }
+                                        .testTag("world_dragon_dive_${instance.instanceId}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Dive",
+                                            fontFamily = CleanSansFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = PetColors.ObsidianInk,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = PetColors.CardSurface,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, PetColors.ChampagneBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onTriggerWorldDragonCommand(instance.instanceId, "WALK")
+                                        }
+                                        .testTag("world_dragon_walk_${instance.instanceId}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Walk",
+                                            fontFamily = CleanSansFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = PetColors.ObsidianInk,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = PetColors.CardSurface,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, PetColors.ChampagneBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onTriggerWorldDragonCommand(instance.instanceId, "TOGGLE_RIDE")
+                                        }
+                                        .testTag("world_dragon_ride_${instance.instanceId}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Ride Hero",
+                                            fontFamily = CleanSansFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = PetColors.GoldInk,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -1484,6 +1940,16 @@ fun WorldSectionContent(
                                             if (isCharactersPicker) {
                                                 Text(
                                                     text = WorldRegistry.characterSpec(variantIdx).actionLabel,
+                                                    fontFamily = CleanSansFamily,
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontSize = 10.sp,
+                                                    color = PetColors.GoldInk,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            } else if (componentDef.id == WorldRegistry.ID_DRAGONS) {
+                                                Text(
+                                                    text = DragonRegistry.forVariant(variantIdx).title,
                                                     fontFamily = CleanSansFamily,
                                                     fontWeight = FontWeight.Medium,
                                                     fontSize = 10.sp,

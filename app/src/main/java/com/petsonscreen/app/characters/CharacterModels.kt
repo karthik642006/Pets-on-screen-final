@@ -13,6 +13,7 @@ enum class CharacterAnimState {
     DANCING,
     CELEBRATING,
     WAVING,
+    RIDING_DRAGON,
     HELD,
     DRAGGED
 }
@@ -40,7 +41,11 @@ enum class CharacterSfxKind {
     HARP_CHORD,
     CAMERA_SHUTTER,
     GIGGLE,
-    SLEEP_YAWN
+    SLEEP_YAWN,
+    DRAGON_WING,
+    DRAGON_ROAR,
+    DRAGON_BREATH,
+    DRAGON_LAND
 }
 
 enum class CharacterPropMode {

@@ -143,7 +143,8 @@ class CharacterMovementController(
             } else if (sib.componentId == WorldRegistry.ID_BUTTERFLIES ||
                 sib.componentId == WorldRegistry.ID_TREES ||
                 sib.componentId == WorldRegistry.ID_WATERFALLS ||
-                sib.componentId == WorldRegistry.ID_BIRDS
+                sib.componentId == WorldRegistry.ID_BIRDS ||
+                sib.componentId == WorldRegistry.ID_DRAGONS
             ) {
                 if (dist < nearestWorldDist) {
                     nearestWorldDist = dist
@@ -152,7 +153,7 @@ class CharacterMovementController(
             }
         }
 
-        if (isHeld || animState == CharacterAnimState.DRAGGED) {
+        if (isHeld || animState == CharacterAnimState.DRAGGED || animState == CharacterAnimState.RIDING_DRAGON) {
             vx = 0f
             vy = 0f
             targetVx = 0f

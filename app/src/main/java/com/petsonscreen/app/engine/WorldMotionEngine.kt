@@ -9,6 +9,8 @@ import com.petsonscreen.app.characters.CharacterInteractionHandler
 import com.petsonscreen.app.characters.CharacterMovementController
 import com.petsonscreen.app.characters.CharacterSkeletalPose
 import com.petsonscreen.app.characters.SiblingSpatialInfo
+import com.petsonscreen.app.dragons.DragonActionState
+import com.petsonscreen.app.dragons.DragonFlightState
 import com.petsonscreen.app.model.CharacterActionStyle
 import com.petsonscreen.app.model.CharacterThemeSpec
 import com.petsonscreen.app.model.TreeEcosystemTheme
@@ -337,11 +339,29 @@ class CharacterActionState(
     val facingRight: Boolean
         get() = movementController.facingRight
 
+    var mountedDragonId: String? = null
+        private set
+    var mountCooldownSec: Float = 0f
+
     private var actionCooldown: Float = 0.65f
     private var ambientSpawnCooldown: Float = 0.22f
     private var burstStage: Int = 0
 
     fun drainAudioEvents(): List<CharacterAudioEvent> = behaviorController.drainAudioEvents()
+
+    fun enterMountedState(dragonId: String, dragonLabel: String) {
+        mountedDragonId = dragonId
+        actionActive = false
+        actionProgress = 0f
+        behaviorController.enterMountedOnDragon(dragonLabel)
+    }
+
+    fun exitMountedState(cheerSpeech: String? = "Awesome flight!") {
+        if (mountedDragonId == null && behaviorController.state != CharacterAnimState.RIDING_DRAGON) return
+        mountedDragonId = null
+        mountCooldownSec = 8.0f
+        behaviorController.exitMountedOnDragon(cheerSpeech)
+    }
 
     fun onSingleTap(tapOffsetXFrac: Float? = null) {
         interactionHandler.onSingleTap(tapOffsetXFrac)
@@ -358,6 +378,9 @@ class CharacterActionState(
     }
 
     fun onDragStart() {
+        if (mountedDragonId != null) {
+            exitMountedState("Jumping off!")
+        }
         interactionHandler.onDragStart()
     }
 
@@ -589,6 +612,7 @@ class CharacterActionState(
 
     private fun advanceEffectsAndAction(effDt: Float) {
         elapsedSec += effDt
+        mountCooldownSec = (mountCooldownSec - effDt).coerceAtLeast(0f)
         auraPulse = 0.5f + 0.5f * sin(elapsedSec * 4.2f)
 
         // Ambient prop shimmer particles even between signature bursts
@@ -1571,6 +1595,16 @@ class WorldInstance(
         null
     }
 
+    val dragonState: DragonActionState? = if (motionType == WorldMotionType.DRAGON_FLIGHT) {
+        DragonActionState(
+            seed = config.instanceId.hashCode() xor 0x4E8A,
+            initialVariant = config.variantIndex,
+            instanceId = config.instanceId
+        )
+    } else {
+        null
+    }
+
     // Dynamic visual transforms updated every tick
     var scaleXFactor: Float = 1f
         private set
@@ -1581,8 +1615,8 @@ class WorldInstance(
     var alpha: Float = 1f
         private set
     var facingRight: Boolean = false
-        private set
-    val facesRightByDefault: Boolean = (componentId == WorldRegistry.ID_BIRDS)
+        internal set
+    val facesRightByDefault: Boolean = (componentId == WorldRegistry.ID_BIRDS || componentId == WorldRegistry.ID_DRAGONS)
     val shouldFlipHorizontal: Boolean
         get() = if (facesRightByDefault) !facingRight else facingRight
 
@@ -1626,6 +1660,7 @@ class WorldInstance(
                 WorldMotionType.LIVING_TREE -> 0.68f
                 WorldMotionType.WATERFALL -> 0.32f + (indexHint % 2) * 0.14f
                 WorldMotionType.CHARACTER_ACTION -> 0.58f + (indexHint % 2) * 0.12f
+                WorldMotionType.DRAGON_FLIGHT -> 0.16f + (indexHint % 3) * 0.14f
             }
             (maxY * baseFrac).coerceIn(0f, maxY)
         }
@@ -1673,12 +1708,18 @@ class WorldInstance(
                 vy = (rng.nextFloat() - 0.5f) * 14f
                 facingRight = vx > 0f
             }
+            WorldMotionType.DRAGON_FLIGHT -> {
+                vx = dir * 120f
+                vy = -14f
+                facingRight = dragonState?.facingRight ?: (vx > 0f)
+            }
         }
     }
 
     private var dragTiltDeg: Float = 0f
     private var cumulativeDragPx: Float = 0f
     private var dragSignaled: Boolean = false
+    private var lastStageMaxY: Float = (stageHeight - itemSizePx).coerceAtLeast(0f)
 
     fun startDrag() {
         isDragging = true
@@ -1691,6 +1732,7 @@ class WorldInstance(
     fun dragBy(dx: Float, dy: Float, playgroundWidth: Float, playgroundHeight: Float, itemSizePx: Float) {
         val maxX = (playgroundWidth - itemSizePx).coerceAtLeast(0f)
         val maxY = (playgroundHeight - itemSizePx).coerceAtLeast(0f)
+        lastStageMaxY = maxY
         x = (x + dx).coerceIn(0f, maxX)
         y = (y + dy).coerceIn(0f, maxY)
         anchorY = y
@@ -1698,6 +1740,7 @@ class WorldInstance(
         if (!dragSignaled && cumulativeDragPx > 6f) {
             dragSignaled = true
             characterState?.onDragStart()
+            dragonState?.onDragStart()
         }
         dragTiltDeg = (dragTiltDeg * 0.65f + (dx * 0.55f).coerceIn(-22f, 22f) * 0.35f).coerceIn(-22f, 22f)
     }
@@ -1707,6 +1750,7 @@ class WorldInstance(
         anchorY = y
         if (dragSignaled) {
             characterState?.onDragEnd(isHeld)
+            dragonState?.onDragEnd(isHeld, y, lastStageMaxY)
         }
         dragTiltDeg = 0f
         cumulativeDragPx = 0f
@@ -1753,6 +1797,7 @@ class WorldInstance(
 
         treeEcosystem?.syncVariant(variantIndex)
         characterState?.syncVariant(variantIndex)
+        dragonState?.syncVariant(variantIndex)
 
         if (isStopped) {
             clampToBounds(playgroundWidth, playgroundHeight, itemSizePx)
@@ -1763,6 +1808,7 @@ class WorldInstance(
 
         val maxX = (playgroundWidth - itemSizePx).coerceAtLeast(0f)
         val maxY = (playgroundHeight - itemSizePx).coerceAtLeast(0f)
+        lastStageMaxY = maxY
 
         if (isDragging || isMenuOpen) {
             treeEcosystem?.tick(dt, speedMul, growthProgress, isStopped = false)
@@ -1777,6 +1823,20 @@ class WorldInstance(
                 itemSizePx = itemSizePx,
                 stageW = playgroundWidth,
                 stageH = playgroundHeight,
+                isHeld = true,
+                isDragging = isDragging,
+                dragTiltDeg = dragTiltDeg,
+                isStopped = false,
+                siblings = emptyList()
+            )
+            dragonState?.tickDragon(
+                dt = dt,
+                speedMul = speedMul,
+                curX = x,
+                curY = y,
+                maxX = maxX,
+                maxY = maxY,
+                itemSizePx = itemSizePx,
                 isHeld = true,
                 isDragging = isDragging,
                 dragTiltDeg = dragTiltDeg,
@@ -1924,6 +1984,118 @@ class WorldInstance(
                     siblingBaseSpritePx = siblingBaseSpritePx
                 )
             }
+            WorldMotionType.DRAGON_FLIGHT -> {
+                tickDragonMotion(
+                    dt = dt,
+                    speedMul = speedMul,
+                    maxX = maxX,
+                    maxY = maxY,
+                    itemSizePx = itemSizePx,
+                    stageW = playgroundWidth,
+                    stageH = playgroundHeight,
+                    siblings = siblings,
+                    siblingBaseSpritePx = siblingBaseSpritePx
+                )
+            }
+        }
+    }
+
+    private fun tickDragonMotion(
+        dt: Float,
+        speedMul: Float,
+        maxX: Float,
+        maxY: Float,
+        itemSizePx: Float,
+        stageW: Float,
+        stageH: Float,
+        siblings: List<WorldInstance>,
+        siblingBaseSpritePx: Float
+    ) {
+        val dState = dragonState ?: return
+        scaleXFactor = 1f
+        scaleYFactor = 1f
+        alpha = 1f
+
+        val siblingInfos = if (siblings.isEmpty()) {
+            emptyList()
+        } else {
+            siblings.mapNotNull { sib ->
+                if (sib.instanceId == instanceId) return@mapNotNull null
+                if (sib.componentId == WorldRegistry.ID_CHARACTERS &&
+                    (sib.characterState?.mountedDragonId != null || sib.isStopped)
+                ) {
+                    return@mapNotNull null
+                }
+                val sibSize = resolveItemSizePx(
+                    baseSpriteSizePx = siblingBaseSpritePx,
+                    scaleMultiplier = sib.scaleMultiplier,
+                    stageWidth = stageW,
+                    stageHeight = stageH
+                )
+                SiblingSpatialInfo(
+                    instanceId = sib.instanceId,
+                    componentId = sib.componentId,
+                    variantIndex = sib.variantIndex,
+                    centerX = sib.x + sibSize * 0.5f,
+                    centerY = sib.y + sibSize * 0.5f,
+                    radiusPx = sibSize * 0.5f,
+                    label = WorldRegistry.variantLabel(sib.componentId, sib.variantIndex)
+                )
+            }
+        }
+
+        val (nextX, nextY) = dState.tickDragon(
+            dt = dt,
+            speedMul = speedMul,
+            curX = x,
+            curY = y,
+            maxX = maxX,
+            maxY = maxY,
+            itemSizePx = itemSizePx,
+            isHeld = isHeld,
+            isDragging = isDragging,
+            dragTiltDeg = dragTiltDeg,
+            isStopped = false,
+            siblings = siblingInfos
+        )
+        x = nextX
+        y = nextY
+        facingRight = dState.facingRight
+        rotationDeg = 0f // Pitch handled internally in DragonCanvasRenderer for saddle/rider accuracy
+
+        // Coordinate attached rider
+        val currentRiderId = dState.riderInstanceId
+        if (currentRiderId != null) {
+            val rider = siblings.firstOrNull { it.instanceId == currentRiderId }
+            val rState = rider?.characterState
+            if (rider == null || rState == null || rider.isStopped || rState.mountedDragonId != instanceId) {
+                dState.onRiderDismounted()
+            } else {
+                // Keep rider coordinates pinned safely to dragon so dismounting lands smoothly at dragon
+                rider.x = (x + itemSizePx * 0.25f).coerceIn(0f, (stageW - itemSizePx * 0.5f).coerceAtLeast(0f))
+                rider.y = (y + itemSizePx * 0.14f).coerceIn(0f, (stageH - itemSizePx * 0.5f).coerceAtLeast(0f))
+                rider.facingRight = facingRight
+
+                // If dragon landed after giving the hero a sky ride, let hero dismount gracefully onto ground
+                if ((dState.flightState == DragonFlightState.LANDED || dState.flightState == DragonFlightState.WALKING) && dState.stateElapsedSec >= 2.1f) {
+                    DragonRidingCoordinator.dismountHero(rider, this, stageW, stageH, siblingBaseSpritePx)
+                }
+            }
+        } else if ((dState.flightState == DragonFlightState.LANDED || dState.flightState == DragonFlightState.WALKING) && dState.stateElapsedSec in 0.45f..3.8f) {
+            // Autonomous boarding: an unmounted hero standing/walking close by can climb onto the landed dragon
+            val dragCx = x + itemSizePx * 0.5f
+            val dragCy = y + itemSizePx * 0.5f
+            val nearbyHero = siblings.firstOrNull { sib ->
+                val cs = sib.characterState ?: return@firstOrNull false
+                !sib.isStopped && !sib.isHeld && !sib.isDragging &&
+                    cs.mountedDragonId == null &&
+                    cs.mountCooldownSec <= 0f &&
+                    cs.animState != CharacterAnimState.SLEEPING &&
+                    hypot(sib.x + itemSizePx * 0.3f - dragCx, sib.y + itemSizePx * 0.3f - dragCy) < itemSizePx * 0.85f
+            }
+            if (nearbyHero != null) {
+                DragonRidingCoordinator.mountHeroOnDragon(nearbyHero, this, siblings)
+            }
         }
     }
 
@@ -1942,6 +2114,14 @@ class WorldInstance(
         scaleXFactor = 1f
         scaleYFactor = 1f
         alpha = 1f
+
+        val mDragonId = cState.mountedDragonId
+        if (mDragonId != null && siblings.isNotEmpty()) {
+            val dragon = siblings.firstOrNull { it.instanceId == mDragonId }
+            if (dragon == null || dragon.isStopped || dragon.dragonState?.riderInstanceId != instanceId) {
+                cState.exitMountedState(null)
+            }
+        }
 
         val siblingInfos = if (siblings.isEmpty()) {
             emptyList()
@@ -1982,10 +2162,12 @@ class WorldInstance(
             isStopped = false,
             siblings = siblingInfos
         )
-        x = nextX
-        y = nextY
-        facingRight = cState.facingRight
-        rotationDeg = if (shouldFlipHorizontal) -cState.poseTiltDeg * 0.35f else cState.poseTiltDeg * 0.35f
+        if (cState.mountedDragonId == null) {
+            x = nextX
+            y = nextY
+            facingRight = cState.facingRight
+            rotationDeg = if (shouldFlipHorizontal) -cState.poseTiltDeg * 0.35f else cState.poseTiltDeg * 0.35f
+        }
     }
 
     private fun advanceBirdFlapFrames(effDt: Float, fps: Float): Float {
@@ -2176,6 +2358,126 @@ class WorldInstance(
             val maxAllowed = (minStage * 0.85f).coerceAtLeast(24f)
             return (baseSpriteSizePx * WorldRegistry.clampScale(scaleMultiplier)).coerceIn(16f, maxAllowed)
         }
+    }
+}
+
+object DragonRidingCoordinator {
+    fun mountHeroOnDragon(
+        hero: WorldInstance,
+        dragon: WorldInstance,
+        allInstances: List<WorldInstance> = emptyList()
+    ): Boolean {
+        val hState = hero.characterState ?: return false
+        val dState = dragon.dragonState ?: return false
+        if (hero.isStopped || dragon.isStopped) return false
+
+        // Safely clear any prior mount on hero or dragon
+        hState.mountedDragonId?.let { oldDragonId ->
+            if (oldDragonId != dragon.instanceId) {
+                allInstances.firstOrNull { it.instanceId == oldDragonId }?.dragonState?.onRiderDismounted()
+            }
+        }
+        dState.riderInstanceId?.let { oldRiderId ->
+            if (oldRiderId != hero.instanceId) {
+                allInstances.firstOrNull { it.instanceId == oldRiderId }?.characterState?.exitMountedState("Switching riders!")
+            }
+        }
+
+        val heroLabel = WorldRegistry.variantLabel(hero.componentId, hero.variantIndex)
+        val dragonLabel = WorldRegistry.variantLabel(dragon.componentId, dragon.variantIndex)
+        hero.isHeld = false
+        hero.isMenuOpen = false
+        hero.facingRight = dragon.facingRight
+        hState.enterMountedState(dragon.instanceId, dragonLabel)
+        dState.onRiderMounted(hero.instanceId, heroLabel)
+        return true
+    }
+
+    fun dismountHero(
+        hero: WorldInstance,
+        dragon: WorldInstance?,
+        stageW: Float,
+        stageH: Float,
+        baseSpritePx: Float
+    ) {
+        val hState = hero.characterState ?: return
+        dragon?.dragonState?.onRiderDismounted()
+        val heroSize = WorldInstance.resolveItemSizePx(baseSpritePx, hero.scaleMultiplier, stageW, stageH)
+        if (dragon != null) {
+            val dragSize = WorldInstance.resolveItemSizePx(baseSpritePx, dragon.scaleMultiplier, stageW, stageH)
+            val maxX = (stageW - heroSize).coerceAtLeast(0f)
+            val maxY = (stageH - heroSize).coerceAtLeast(0f)
+            hero.x = (dragon.x + dragSize * 0.35f).coerceIn(0f, maxX)
+            hero.y = (dragon.y + dragSize * 0.55f).coerceIn((maxY * 0.45f).coerceAtMost(maxY), maxY)
+        }
+        hState.exitMountedState("Awesome flight!")
+    }
+
+    fun toggleRideForInstance(
+        target: WorldInstance,
+        allInstances: List<WorldInstance>,
+        stageW: Float,
+        stageH: Float,
+        baseSpritePx: Float
+    ): Boolean {
+        if (target.motionType == WorldMotionType.CHARACTER_ACTION) {
+            val cs = target.characterState ?: return false
+            val curDragonId = cs.mountedDragonId
+            if (curDragonId != null) {
+                val dragon = allInstances.firstOrNull { it.instanceId == curDragonId }
+                dismountHero(target, dragon, stageW, stageH, baseSpritePx)
+                return true
+            }
+            val availableDragon = allInstances.firstOrNull {
+                it.motionType == WorldMotionType.DRAGON_FLIGHT &&
+                    !it.isStopped &&
+                    it.dragonState?.riderInstanceId == null
+            } ?: return false
+            return mountHeroOnDragon(target, availableDragon, allInstances)
+        } else if (target.motionType == WorldMotionType.DRAGON_FLIGHT) {
+            val ds = target.dragonState ?: return false
+            val curRiderId = ds.riderInstanceId
+            if (curRiderId != null) {
+                val rider = allInstances.firstOrNull { it.instanceId == curRiderId }
+                if (rider != null) {
+                    dismountHero(rider, target, stageW, stageH, baseSpritePx)
+                } else {
+                    ds.onRiderDismounted()
+                }
+                return true
+            }
+            val availableHero = allInstances.firstOrNull {
+                it.motionType == WorldMotionType.CHARACTER_ACTION &&
+                    !it.isStopped &&
+                    it.characterState?.mountedDragonId == null
+            } ?: return false
+            return mountHeroOnDragon(availableHero, target, allInstances)
+        }
+        return false
+    }
+
+    fun tryMountOnDragDrop(
+        dropped: WorldInstance,
+        allInstances: List<WorldInstance>,
+        stageW: Float,
+        stageH: Float,
+        baseSpritePx: Float
+    ): Boolean {
+        if (dropped.motionType != WorldMotionType.CHARACTER_ACTION) return false
+        val heroSize = WorldInstance.resolveItemSizePx(baseSpritePx, dropped.scaleMultiplier, stageW, stageH)
+        val hx = dropped.x + heroSize * 0.5f
+        val hy = dropped.y + heroSize * 0.5f
+
+        val match = allInstances.firstOrNull { drag ->
+            if (drag.motionType != WorldMotionType.DRAGON_FLIGHT || drag.isStopped) return@firstOrNull false
+            if (drag.dragonState?.riderInstanceId != null) return@firstOrNull false
+            val dSize = WorldInstance.resolveItemSizePx(baseSpritePx, drag.scaleMultiplier, stageW, stageH)
+            val dx = drag.x + dSize * 0.5f
+            val dy = drag.y + dSize * 0.5f
+            hypot(hx - dx, hy - dy) < (dSize * 0.62f).coerceAtLeast(52f)
+        } ?: return false
+
+        return mountHeroOnDragon(dropped, match, allInstances)
     }
 }
 

@@ -124,6 +124,55 @@ object CharacterCanvasRenderer {
         }
     }
 
+    /**
+     * Renders the human companion straddling the dragon saddle inside the dragon's
+     * forward (+X) local coordinate frame and returns the rider's raised rein-hand
+     * coordinates in the same local space so golden leather reins connect accurately.
+     */
+    fun drawMountedRider(
+        canvas: Canvas,
+        saddleX: Float,
+        saddleY: Float,
+        riderSizePx: Float,
+        riderWorld: WorldInstance,
+        fallbackBitmap: Bitmap,
+        rigAssets: CharacterRigAssets? = CharacterRigCache.getRigCachedOrNull(riderWorld.variantIndex),
+        dragonPitchDeg: Float = 0f,
+        alpha: Float = 1f
+    ): Pair<Float, Float> {
+        val state = riderWorld.characterState ?: return (saddleX to saddleY)
+        val pose = state.skeletalPose
+
+        // Stabilize upright lean slightly against dragon's climb/dive pitch
+        val riderTiltDeg = -dragonPitchDeg * 0.45f + pose.bodyTiltDeg * 0.55f
+
+        canvas.save()
+        canvas.translate(saddleX, saddleY)
+        canvas.rotate(riderTiltDeg)
+        // Human sprites face left (-X) by default; flip horizontally so rider faces dragon's +X forward heading
+        canvas.scale(-1f, 1f)
+        // Anchor rider hips/pelvis (x=0.50, y=0.69) right onto the saddle point
+        canvas.translate(-riderSizePx * 0.50f, -riderSizePx * 0.69f + pose.bodyBobYFrac * riderSizePx)
+
+        bitmapPaint.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
+        if (rigAssets != null) {
+            drawArticulatedRig(canvas, riderSizePx, riderSizePx, riderSizePx, rigAssets, pose, state)
+        } else {
+            canvas.drawBitmap(fallbackBitmap, null, RectF(0f, 0f, riderSizePx, riderSizePx), bitmapPaint)
+        }
+        canvas.restore()
+
+        // Compute forward rein-hand position rotated by riderTiltDeg relative to saddle
+        val localHandX = riderSizePx * 0.14f
+        val localHandY = -riderSizePx * 0.18f
+        val rad = riderTiltDeg * (PI.toFloat() / 180f)
+        val cosR = cos(rad)
+        val sinR = sin(rad)
+        val handX = saddleX + localHandX * cosR - localHandY * sinR
+        val handY = saddleY + localHandX * sinR + localHandY * cosR
+        return handX to handY
+    }
+
     private fun drawArticulatedRig(
         canvas: Canvas,
         width: Float,

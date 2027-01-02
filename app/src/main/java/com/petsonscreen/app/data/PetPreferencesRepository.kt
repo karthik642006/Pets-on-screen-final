@@ -400,6 +400,28 @@ class PetPreferencesRepository private constructor(context: Context) {
         reload()
     }
 
+    fun triggerWorldDragonCommand(instanceId: String, command: String) {
+        val normalized = command.trim().uppercase()
+        if (normalized.isEmpty()) return
+        val current = _state.value.worldInstances
+        var changed = false
+        val updated = current.map { item ->
+            if (item.instanceId == instanceId && item.componentId == WorldRegistry.ID_DRAGONS) {
+                changed = true
+                item.copy(
+                    isStopped = false,
+                    dragonCommand = normalized,
+                    dragonCommandSeq = item.dragonCommandSeq + 1L
+                )
+            } else {
+                item
+            }
+        }
+        if (!changed) return
+        prefs.edit().putString(KEY_WORLD_INSTANCES, encodeWorldInstances(updated)).apply()
+        reload()
+    }
+
     fun setWorldInstanceScale(instanceId: String, scaleMultiplier: Float) {
         val clamped = WorldRegistry.clampScale(scaleMultiplier)
         val current = _state.value.worldInstances
@@ -782,7 +804,9 @@ class PetPreferencesRepository private constructor(context: Context) {
                                     .toFloat()
                                     .coerceIn(minGrowth, 1.0f),
                                 growthResetSeq = obj.optLong("growthResetSeq", 0L),
-                                actionTriggerSeq = obj.optLong("actionTriggerSeq", 0L)
+                                actionTriggerSeq = obj.optLong("actionTriggerSeq", 0L),
+                                dragonCommand = obj.optString("dragonCommand", ""),
+                                dragonCommandSeq = obj.optLong("dragonCommandSeq", 0L)
                             )
                         )
                     }
@@ -806,6 +830,8 @@ class PetPreferencesRepository private constructor(context: Context) {
                 put("growthProgress", item.growthProgress.toDouble())
                 put("growthResetSeq", item.growthResetSeq)
                 put("actionTriggerSeq", item.actionTriggerSeq)
+                put("dragonCommand", item.dragonCommand)
+                put("dragonCommandSeq", item.dragonCommandSeq)
             })
         }
         return arr.toString()

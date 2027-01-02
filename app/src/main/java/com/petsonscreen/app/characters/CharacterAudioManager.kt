@@ -387,6 +387,51 @@ class CharacterAudioManager(context: Context) {
                         (sin(2.0 * PI * freq * t) * env * 8500.0).toInt().coerceIn(-32000, 32000).toShort()
                     }
                 }
+                CharacterSfxKind.DRAGON_WING -> {
+                    val n = (SAMPLE_RATE * 0.36f).toInt()
+                    ShortArray(n) { i ->
+                        val t = i / SAMPLE_RATE.toFloat()
+                        val env = sin(PI * (t / 0.36f)).toFloat() * exp(-t * 2.2f)
+                        val sweep = 148.0 - 82.0 * (t / 0.36f)
+                        val air = (rng.nextFloat() * 2f - 1f) * 0.58f
+                        val pulse = sin(2.0 * PI * sweep * t) * 0.55
+                        ((air + pulse) * env * 13500.0).toInt().coerceIn(-32000, 32000).toShort()
+                    }
+                }
+                CharacterSfxKind.DRAGON_ROAR -> {
+                    val n = (SAMPLE_RATE * 0.68f).toInt()
+                    ShortArray(n) { i ->
+                        val t = i / SAMPLE_RATE.toFloat()
+                        val attack = (t / 0.08f).coerceAtMost(1f)
+                        val env = attack * exp(-t * 2.6f)
+                        val baseHz = 76.0 - 18.0 * (t / 0.68f)
+                        val growl = sin(2.0 * PI * baseHz * t) * 0.65 +
+                            sin(2.0 * PI * (baseHz * 2.02) * t) * 0.42 +
+                            sin(2.0 * PI * (baseHz * 3.05) * t) * 0.25
+                        val breathNoise = (rng.nextFloat() * 2f - 1f) * 0.34f
+                        ((growl + breathNoise) * env * 17500.0).toInt().coerceIn(-32000, 32000).toShort()
+                    }
+                }
+                CharacterSfxKind.DRAGON_BREATH -> {
+                    val n = (SAMPLE_RATE * 0.50f).toInt()
+                    ShortArray(n) { i ->
+                        val t = i / SAMPLE_RATE.toFloat()
+                        val env = sin(PI * (t / 0.50f)).toFloat() * exp(-t * 1.8f)
+                        val roarWind = (rng.nextFloat() * 2f - 1f) * 0.65f
+                        val shimmer = sin(2.0 * PI * 320.0 * t) * 0.20 + sin(2.0 * PI * 640.0 * t) * 0.14
+                        ((roarWind + shimmer) * env * 13500.0).toInt().coerceIn(-32000, 32000).toShort()
+                    }
+                }
+                CharacterSfxKind.DRAGON_LAND -> {
+                    val n = (SAMPLE_RATE * 0.26f).toInt()
+                    ShortArray(n) { i ->
+                        val t = i / SAMPLE_RATE.toFloat()
+                        val env = exp(-t * 14f)
+                        val thud = sin(2.0 * PI * (128.0 * exp(-t * 11.0) + 42.0) * t) * 0.85
+                        val dust = (rng.nextFloat() * 2f - 1f) * 0.28f * exp(-t * 18f)
+                        ((thud + dust) * env * 16500.0).toInt().coerceIn(-32000, 32000).toShort()
+                    }
+                }
             }
         }
 

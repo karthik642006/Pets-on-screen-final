@@ -116,6 +116,33 @@ class CharacterBehaviorController(
         }
     }
 
+    fun enterMountedOnDragon(dragonLabel: String) {
+        inactivitySec = 0f
+        sleepYawnEmitted = false
+        state = CharacterAnimState.RIDING_DRAGON
+        emotion = CharacterEmotion.EXCITED
+        stateElapsedSec = 0f
+        stateDurationSec = 999f
+        propMode = CharacterPropMode.NONE
+        val phrase = "Riding $dragonLabel!"
+        showSpeech(phrase, 2.1f)
+        enqueueAudio(CharacterSfxKind.GIGGLE, phrase, priority = 2)
+    }
+
+    fun exitMountedOnDragon(cheerSpeech: String? = "Awesome flight!") {
+        inactivitySec = 0f
+        sleepYawnEmitted = false
+        state = CharacterAnimState.JUMPING
+        emotion = CharacterEmotion.HAPPY
+        stateElapsedSec = 0f
+        stateDurationSec = 0.75f
+        propMode = CharacterPropMode.NONE
+        if (cheerSpeech != null) {
+            showSpeech(cheerSpeech, 1.8f)
+        }
+        enqueueAudio(CharacterSfxKind.JUMP_LAND, priority = 1)
+    }
+
     fun onEnterDrag() {
         inactivitySec = 0f
         sleepYawnEmitted = false
@@ -234,6 +261,16 @@ class CharacterBehaviorController(
             state = CharacterAnimState.DRAGGED
             emotion = CharacterEmotion.SURPRISED
             stateElapsedSec += dt
+            return
+        }
+
+        if (state == CharacterAnimState.RIDING_DRAGON) {
+            inactivitySec = 0f
+            stateElapsedSec += dt
+            if (stateElapsedSec > 5.5f && speechBubbleText == null && rng.nextFloat() < dt * 0.25f) {
+                val skyCheers = listOf("Soaring high!", "Wheee!", "Best flight ever!", "Look at the sky!")
+                showSpeech(skyCheers[rng.nextInt(skyCheers.size)], 1.8f)
+            }
             return
         }
 

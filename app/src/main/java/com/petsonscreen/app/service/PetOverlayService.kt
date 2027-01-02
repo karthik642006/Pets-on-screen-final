@@ -62,8 +62,13 @@ import com.petsonscreen.app.model.WorldMotionType
 import com.petsonscreen.app.model.WorldRegistry
 import com.petsonscreen.app.characters.CharacterAnimState
 import com.petsonscreen.app.characters.CharacterAudioManager
+import com.petsonscreen.app.characters.SiblingSpatialInfo
+import com.petsonscreen.app.dragons.DragonFlightState
+import com.petsonscreen.app.engine.DragonRidingCoordinator
 import com.petsonscreen.app.sprites.CharacterCanvasRenderer
 import com.petsonscreen.app.sprites.CharacterRigCache
+import com.petsonscreen.app.sprites.DragonCanvasRenderer
+import com.petsonscreen.app.sprites.DragonRigCache
 import com.petsonscreen.app.sprites.PetSpriteCache
 import com.petsonscreen.app.sprites.TreeEcosystemCanvasRenderer
 import com.petsonscreen.app.sprites.WaterfallCanvasRenderer
@@ -100,6 +105,7 @@ class PetOverlayService : Service() {
     private val worldViews = mutableListOf<OverlayWorldEntry>()
     private val handledWorldRegrowSeqs = mutableMapOf<String, Long>()
     private val handledWorldActionSeqs = mutableMapOf<String, Long>()
+    private val handledWorldDragonCmdSeqs = mutableMapOf<String, Long>()
     private val lastSavedWorldGrowths = mutableMapOf<String, Float>()
     private var quickMenuView: View? = null
     private var quickMenuDismissRunnable: Runnable? = null
@@ -201,6 +207,14 @@ class PetOverlayService : Service() {
                 entry.world.characterState?.drainAudioEvents()?.forEach { evt ->
                     characterAudioManager?.handleEvent(evt)
                 }
+                entry.world.dragonState?.drainAudioEvents()?.forEach { evt ->
+                    characterAudioManager?.handleEvent(evt)
+                }
+                val isMountedRider = entry.world.characterState?.mountedDragonId != null
+                val targetWorldVis = if (isMountedRider) View.INVISIBLE else View.VISIBLE
+                if (entry.view.visibility != targetWorldVis) {
+                    entry.view.visibility = targetWorldVis
+                }
                 if (entry.world.motionType == WorldMotionType.LIVING_TREE) {
                     val saved = lastSavedWorldGrowths[entry.world.instanceId] ?: entry.world.growthProgress
                     val hitFull = entry.world.growthProgress >= 0.999f && saved < 0.999f
@@ -209,11 +223,13 @@ class PetOverlayService : Service() {
                         repository.setWorldInstanceGrowth(entry.world.instanceId, entry.world.growthProgress)
                     }
                 }
-                applySafeWorldWindowPosition(entry, safe, itemSizePx)
-                if (sizeChanged || previousX != entry.params.x || previousY != entry.params.y) {
-                    runCatching { windowManager.updateViewLayout(entry.view, entry.params) }
+                if (!isMountedRider) {
+                    applySafeWorldWindowPosition(entry, safe, itemSizePx)
+                    if (sizeChanged || previousX != entry.params.x || previousY != entry.params.y) {
+                        runCatching { windowManager.updateViewLayout(entry.view, entry.params) }
+                    }
+                    entry.view.invalidate()
                 }
-                entry.view.invalidate()
             }
             mainHandler.postDelayed(this, TICK_MS)
         }
@@ -396,6 +412,7 @@ class PetOverlayService : Service() {
         PetSpriteCache.trimMemory()
         WorldSpriteCache.trimMemory()
         CharacterRigCache.trimMemory()
+        DragonRigCache.trimMemory()
     }
 
     override fun onDestroy() {
@@ -627,6 +644,46 @@ class PetOverlayService : Service() {
                         entry.world.characterState?.triggerSignatureAction()
                     }
                     handledWorldActionSeqs[cfg.instanceId] = cfg.actionTriggerSeq
+                    val prevDragonSeq = handledWorldDragonCmdSeqs[cfg.instanceId] ?: cfg.dragonCommandSeq
+                    if (cfg.dragonCommandSeq > prevDragonSeq) {
+                        entry.world.isStopped = false
+                        val dState = entry.world.dragonState
+                        if (dState != null) {
+                            val dSizePx = WorldInstance.resolveItemSizePx(
+                                baseSpritePx, entry.world.scaleMultiplier, safe.widthF, safe.heightF
+                            )
+                            val maxX = (safe.widthF - dSizePx).coerceAtLeast(0f)
+                            val maxY = (safe.heightF - dSizePx).coerceAtLeast(0f)
+                            val allWorlds = worldViews.map { it.world }
+                            fun buildSibInfos() = allWorlds.filter { it.instanceId != entry.world.instanceId }.map { sib ->
+                                val sPx = WorldInstance.resolveItemSizePx(baseSpritePx, sib.scaleMultiplier, safe.widthF, safe.heightF)
+                                SiblingSpatialInfo(
+                                    instanceId = sib.instanceId,
+                                    componentId = sib.componentId,
+                                    variantIndex = sib.variantIndex,
+                                    centerX = sib.x + sPx * 0.5f,
+                                    centerY = sib.y + sPx * 0.5f,
+                                    radiusPx = sPx * 0.5f,
+                                    label = WorldRegistry.variantLabel(sib.componentId, sib.variantIndex)
+                                )
+                            }
+                            when (cfg.dragonCommand.uppercase()) {
+                                "ROAR" -> dState.triggerRoar()
+                                "DIVE" -> dState.triggerDive(entry.world.x, entry.world.y, maxX, maxY)
+                                "WALK" -> dState.triggerWalk(entry.world.x, entry.world.y, maxX, maxY, dSizePx, buildSibInfos())
+                                "TOGGLE_LAND_TAKEOFF" -> {
+                                    dState.toggleLandOrTakeOff(entry.world.x, entry.world.y, maxX, maxY, dSizePx, buildSibInfos())
+                                }
+                                "TOGGLE_RIDE" -> {
+                                    DragonRidingCoordinator.toggleRideForInstance(
+                                        entry.world, allWorlds, safe.widthF, safe.heightF, baseSpritePx
+                                    )
+                                }
+                            }
+                            dState.drainAudioEvents().forEach { characterAudioManager?.handleEvent(it) }
+                        }
+                    }
+                    handledWorldDragonCmdSeqs[cfg.instanceId] = cfg.dragonCommandSeq
                     val itemSizePx = WorldInstance.resolveItemSizePx(
                         baseSpriteSizePx = baseSpritePx,
                         scaleMultiplier = entry.world.scaleMultiplier,
@@ -649,6 +706,7 @@ class PetOverlayService : Service() {
         clearWorldViewsOnly()
         handledWorldRegrowSeqs.clear()
         handledWorldActionSeqs.clear()
+        handledWorldDragonCmdSeqs.clear()
         lastSavedWorldGrowths.clear()
         val safe = computeSafeDisplayBounds()
         val baseSpritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
@@ -656,6 +714,7 @@ class PetOverlayService : Service() {
         configs.forEachIndexed { idx, cfg ->
             handledWorldRegrowSeqs[cfg.instanceId] = cfg.growthResetSeq
             handledWorldActionSeqs[cfg.instanceId] = cfg.actionTriggerSeq
+            handledWorldDragonCmdSeqs[cfg.instanceId] = cfg.dragonCommandSeq
             lastSavedWorldGrowths[cfg.instanceId] = cfg.growthProgress
             val itemSizePx = WorldInstance.resolveItemSizePx(
                 baseSpriteSizePx = baseSpritePx,
@@ -1458,6 +1517,10 @@ class PetOverlayService : Service() {
         val hasMultiVariants = (def?.variantCount ?: 1) > 1
         val isLivingTree = entry.world.motionType == WorldMotionType.LIVING_TREE
         val isCharacter = entry.world.motionType == WorldMotionType.CHARACTER_ACTION && entry.world.characterState != null
+        val isDragon = entry.world.motionType == WorldMotionType.DRAGON_FLIGHT && entry.world.dragonState != null
+        val allWorldsSnapshot = worldViews.map { it.world }
+        val hasAnyDragon = allWorldsSnapshot.any { it.motionType == WorldMotionType.DRAGON_FLIGHT && !it.isStopped }
+        val hasAnyHero = allWorldsSnapshot.any { it.motionType == WorldMotionType.CHARACTER_ACTION && !it.isStopped }
         val charSpec = if (isCharacter) WorldRegistry.characterSpec(entry.world.variantIndex) else null
 
         entry.world.isMenuOpen = true
@@ -1543,6 +1606,25 @@ class PetOverlayService : Service() {
                 dismissQuickMenu()
             }
         }
+        if (isDragon) {
+            addActionText(topRow, "Roar", Color.parseColor("#FFB74D")) {
+                entry.world.isStopped = false
+                entry.world.dragonState?.triggerRoar()
+                entry.world.dragonState?.drainAudioEvents()?.forEach { characterAudioManager?.handleEvent(it) }
+                entry.view.invalidate()
+                dismissQuickMenu()
+            }
+            addActionText(topRow, "Dive", Color.parseColor("#9EE6FF")) {
+                entry.world.isStopped = false
+                val dSizePx = entry.params.width.toFloat().coerceAtLeast(16f)
+                val maxX = (safe.widthF - dSizePx).coerceAtLeast(0f)
+                val maxY = (safe.heightF - dSizePx).coerceAtLeast(0f)
+                entry.world.dragonState?.triggerDive(entry.world.x, entry.world.y, maxX, maxY)
+                entry.world.dragonState?.drainAudioEvents()?.forEach { characterAudioManager?.handleEvent(it) }
+                entry.view.invalidate()
+                dismissQuickMenu()
+            }
+        }
         addActionText(topRow, "Remove", Color.parseColor("#FF9B9B")) {
             dismissQuickMenu()
             repository.removeWorldInstance(entry.world.instanceId)
@@ -1573,6 +1655,7 @@ class PetOverlayService : Service() {
             val nextHeld = !entry.world.isHeld
             entry.world.isHeld = nextHeld
             entry.world.characterState?.onHoldChanged(nextHeld)
+            entry.world.dragonState?.onHoldChanged(nextHeld)
             holdBtn.text = if (nextHeld) "Float" else "Hold"
             holdBtn.setTextColor(if (nextHeld) Color.parseColor("#80D8FF") else Color.WHITE)
             repository.setWorldInstanceHold(entry.world.instanceId, nextHeld)
@@ -1589,6 +1672,69 @@ class PetOverlayService : Service() {
                 entry.world.isStopped = false
                 entry.world.characterState?.setQuickState(CharacterAnimState.SITTING)
                 dismissQuickMenu()
+            }
+            if (hasAnyDragon) {
+                addActionText(stateRow, "Ride", Color.parseColor("#FFD54F")) {
+                    val baseSpritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
+                    DragonRidingCoordinator.toggleRideForInstance(
+                        entry.world, worldViews.map { it.world }, safe.widthF, safe.heightF, baseSpritePx
+                    )
+                    entry.world.characterState?.drainAudioEvents()?.forEach { characterAudioManager?.handleEvent(it) }
+                    dismissQuickMenu()
+                }
+            }
+        }
+        if (isDragon) {
+            val dState = entry.world.dragonState!!
+            val isGrounded = dState.flightState == DragonFlightState.LANDED ||
+                dState.flightState == DragonFlightState.WALKING ||
+                dState.flightState == DragonFlightState.RESTING ||
+                dState.flightState == DragonFlightState.SWOOP_LANDING
+            fun collectSiblings(): List<SiblingSpatialInfo> {
+                val baseSpritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
+                return worldViews.map { it.world }.filter { it.instanceId != entry.world.instanceId }.map { sib ->
+                    val sPx = WorldInstance.resolveItemSizePx(baseSpritePx, sib.scaleMultiplier, safe.widthF, safe.heightF)
+                    SiblingSpatialInfo(
+                        instanceId = sib.instanceId,
+                        componentId = sib.componentId,
+                        variantIndex = sib.variantIndex,
+                        centerX = sib.x + sPx * 0.5f,
+                        centerY = sib.y + sPx * 0.5f,
+                        radiusPx = sPx * 0.5f,
+                        label = WorldRegistry.variantLabel(sib.componentId, sib.variantIndex)
+                    )
+                }
+            }
+            addActionText(stateRow, "Walk", Color.parseColor("#B9F6CA")) {
+                entry.world.isStopped = false
+                val dSizePx = entry.params.width.toFloat().coerceAtLeast(16f)
+                val maxX = (safe.widthF - dSizePx).coerceAtLeast(0f)
+                val maxY = (safe.heightF - dSizePx).coerceAtLeast(0f)
+                dState.triggerWalk(entry.world.x, entry.world.y, maxX, maxY, dSizePx, collectSiblings())
+                dState.drainAudioEvents().forEach { characterAudioManager?.handleEvent(it) }
+                entry.view.invalidate()
+                dismissQuickMenu()
+            }
+            addActionText(stateRow, if (isGrounded) "Take Off" else "Land", Color.parseColor("#80E5B5")) {
+                entry.world.isStopped = false
+                val dSizePx = entry.params.width.toFloat().coerceAtLeast(16f)
+                val maxX = (safe.widthF - dSizePx).coerceAtLeast(0f)
+                val maxY = (safe.heightF - dSizePx).coerceAtLeast(0f)
+                dState.toggleLandOrTakeOff(entry.world.x, entry.world.y, maxX, maxY, dSizePx, collectSiblings())
+                dState.drainAudioEvents().forEach { characterAudioManager?.handleEvent(it) }
+                entry.view.invalidate()
+                dismissQuickMenu()
+            }
+            if (hasAnyHero || dState.riderInstanceId != null) {
+                addActionText(stateRow, if (dState.riderInstanceId != null) "Dismount" else "Ride", Color.parseColor("#FFD54F")) {
+                    val baseSpritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
+                    DragonRidingCoordinator.toggleRideForInstance(
+                        entry.world, worldViews.map { it.world }, safe.widthF, safe.heightF, baseSpritePx
+                    )
+                    dState.drainAudioEvents().forEach { characterAudioManager?.handleEvent(it) }
+                    entry.view.invalidate()
+                    dismissQuickMenu()
+                }
             }
         }
         if (isLivingTree) {
@@ -1638,7 +1784,7 @@ class PetOverlayService : Service() {
         pill.addView(makeDivider())
         pill.addView(sizeRow)
 
-        val estW = (if (charSpec != null) 356 else if (hasMultiVariants || isLivingTree) 330 else 280) * density
+        val estW = (if (charSpec != null || isDragon) 356 else if (hasMultiVariants || isLivingTree) 330 else 280) * density
         val estH = (156 * density).roundToInt()
         val pillW = estW.roundToInt().coerceAtMost(safe.width - (16 * density).roundToInt())
         val itemCenterX = entry.params.x + entry.params.width * 0.5f
@@ -1904,6 +2050,45 @@ class PetOverlayService : Service() {
                 return
             }
 
+            if (world.dragonState != null) {
+                val dragonRig = DragonRigCache.getRigFastOrQueue(context, world.variantIndex) {
+                    if (isAttachedToWindow) invalidate()
+                }
+                val riderWorld = world.dragonState?.riderInstanceId?.let { rid ->
+                    worldViews.firstOrNull { it.world.instanceId == rid }?.world
+                }
+                val riderSizePx = (targetPx * 0.55f).roundToInt().coerceAtLeast(48)
+                val riderBmp = riderWorld?.let { rw ->
+                    WorldSpriteCache.getBitmapFrameFastOrQueue(
+                        context = context,
+                        componentId = rw.componentId,
+                        variantIndex = rw.variantIndex,
+                        targetSizePx = riderSizePx
+                    ) {
+                        if (isAttachedToWindow) invalidate()
+                    }
+                }
+                val riderRig = riderWorld?.let { rw ->
+                    CharacterRigCache.getRigFastOrQueue(context, rw.variantIndex) {
+                        if (isAttachedToWindow) invalidate()
+                    }
+                }
+                if (dragonRig != null || !WorldSpriteCache.isPlaceholder(bmp)) {
+                    DragonCanvasRenderer.draw(
+                        canvas = canvas,
+                        width = width.toFloat(),
+                        height = height.toFloat(),
+                        dragonBitmap = bmp,
+                        world = world,
+                        frameAssets = dragonRig,
+                        riderWorld = riderWorld,
+                        riderBitmap = riderBmp,
+                        riderRigAssets = riderRig
+                    )
+                }
+                return
+            }
+
             if (WorldSpriteCache.isPlaceholder(bmp)) return
 
             if (world.treeEcosystem != null) {
@@ -1969,6 +2154,9 @@ class PetOverlayService : Service() {
                     world.characterState?.drainAudioEvents()?.forEach { evt ->
                         characterAudioManager?.handleEvent(evt)
                     }
+                    world.dragonState?.drainAudioEvents()?.forEach { evt ->
+                        characterAudioManager?.handleEvent(evt)
+                    }
                     val maxX = (safe.left + safe.width - itemPx.roundToInt()).coerceAtLeast(safe.left)
                     val maxY = (safe.top + safe.height - itemPx.roundToInt()).coerceAtLeast(safe.top)
                     params.x = (safe.left + world.x.roundToInt()).coerceIn(safe.left, maxX)
@@ -1984,6 +2172,7 @@ class PetOverlayService : Service() {
                     val tapSlop = 6f * resources.displayMetrics.density
                     if (maxDragDistance < tapSlop && elapsed < 420L) {
                         val cState = world.characterState
+                        val dState = world.dragonState
                         if (cState != null && now - lastTapUpMs <= 320L) {
                             lastTapUpMs = 0L
                             world.isStopped = false
@@ -1993,6 +2182,14 @@ class PetOverlayService : Service() {
                             }
                             repository.triggerWorldCharacterAction(world.instanceId)
                             dismissQuickMenu()
+                        } else if (dState != null && now - lastTapUpMs <= 320L) {
+                            lastTapUpMs = 0L
+                            world.isStopped = false
+                            dState.onDoubleTap()
+                            dState.drainAudioEvents().forEach { evt ->
+                                characterAudioManager?.handleEvent(evt)
+                            }
+                            dismissQuickMenu()
                         } else {
                             lastTapUpMs = now
                             if (cState != null) {
@@ -2001,13 +2198,32 @@ class PetOverlayService : Service() {
                                     characterAudioManager?.handleEvent(evt)
                                 }
                             }
+                            if (dState != null) {
+                                dState.onSingleTap((event.x / width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                                dState.drainAudioEvents().forEach { evt ->
+                                    characterAudioManager?.handleEvent(evt)
+                                }
+                            }
                             worldViews.firstOrNull { it.view === this }?.let { showWorldQuickMenu(it) }
                         }
                     } else {
+                        val safe = computeSafeDisplayBounds()
+                        if (world.motionType == WorldMotionType.CHARACTER_ACTION) {
+                            val baseSpritePx = computeSpriteSizePx(currentPrefs.size, safe).toFloat()
+                            DragonRidingCoordinator.tryMountOnDragDrop(
+                                dropped = world,
+                                allInstances = worldViews.map { it.world },
+                                stageW = safe.widthF,
+                                stageH = safe.heightF,
+                                baseSpritePx = baseSpritePx
+                            )
+                        }
                         world.characterState?.drainAudioEvents()?.forEach { evt ->
                             characterAudioManager?.handleEvent(evt)
                         }
-                        val safe = computeSafeDisplayBounds()
+                        world.dragonState?.drainAudioEvents()?.forEach { evt ->
+                            characterAudioManager?.handleEvent(evt)
+                        }
                         val itemPx = width.toFloat().coerceAtLeast(16f)
                         val (xf, yf) = world.normalizedPosition(safe.widthF, safe.heightF, itemPx)
                         repository.setWorldInstancePosition(world.instanceId, xf, yf)

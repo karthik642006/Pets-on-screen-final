@@ -285,6 +285,26 @@ class CharacterAnimationController(
                 compHop = -abs(sin(elapsedSec * 5f)) * 0.03f
             }
 
+            CharacterAnimState.RIDING_DRAGON -> {
+                val rideBob = sin(elapsedSec * 4.4f)
+                bodyBobY = rideBob * 0.012f
+                bodyTilt = -6f + rideBob * 2.5f
+                torsoAngle = -8f
+                headAngle = -4f + sin(elapsedSec * 2.1f) * 4.5f
+                // Front arm raised firmly holding dragon reins, rear arm balanced
+                armRAngle = 36f + rideBob * 6f
+                armROffY = -0.025f
+                armROffX = 0.02f
+                armLAngle = -22f - rideBob * 4f
+                // Legs flexed astride the dragon's back
+                legLAngle = 38f
+                legRAngle = -36f
+                legLOffY = -0.045f
+                legROffY = -0.045f
+                backAngle = 14f + sin(elapsedSec * 7.5f) * 7f
+                compHop = -0.01f + rideBob * 0.015f
+            }
+
             CharacterAnimState.DANCING -> {
                 tickCharacterDance(
                     style = style,

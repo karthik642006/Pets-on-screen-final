@@ -10,7 +10,8 @@ enum class WorldMotionType {
     ORBIT_GLOW,
     LIVING_TREE,
     WATERFALL,
-    CHARACTER_ACTION
+    CHARACTER_ACTION,
+    DRAGON_FLIGHT
 }
 
 data class WorldComponentDef(
@@ -34,7 +35,9 @@ data class WorldInstanceConfig(
     val isStopped: Boolean = false,
     val growthProgress: Float = 1.0f,
     val growthResetSeq: Long = 0L,
-    val actionTriggerSeq: Long = 0L
+    val actionTriggerSeq: Long = 0L,
+    val dragonCommand: String = "",
+    val dragonCommandSeq: Long = 0L
 )
 
 enum class CharacterActionStyle {
@@ -92,6 +95,7 @@ object WorldRegistry {
     const val ID_TREES = "trees"
     const val ID_WATERFALLS = "waterfalls"
     const val ID_CHARACTERS = "characters"
+    const val ID_DRAGONS = "dragons"
 
     const val TREE_INITIAL_GROWTH = 0.25f
     const val BIRD_ANIM_FRAME_COUNT = 8
@@ -303,6 +307,26 @@ object WorldRegistry {
                 "Fox Explorer"
             ),
             defaultScaleMultiplier = 1.50f
+        ),
+        WorldComponentDef(
+            id = ID_DRAGONS,
+            name = "Dragons",
+            subtitle = "10 elemental dragons · walk, stand, fly, dive, roar & carry heroes",
+            motionType = WorldMotionType.DRAGON_FLIGHT,
+            variantCount = 10,
+            variantNames = listOf(
+                "Frostwing",
+                "Shadowfang",
+                "Ignis",
+                "Verdant",
+                "Solaris",
+                "Amethyst",
+                "Rosalia",
+                "Tidal",
+                "Obsidian",
+                "Nebula"
+            ),
+            defaultScaleMultiplier = 2.25f
         )
     )
 
@@ -653,6 +677,7 @@ object WorldRegistry {
             WorldMotionType.LIVING_TREE -> (0.58f + (row % 2) * 0.16f).coerceIn(0.45f, 0.80f)
             WorldMotionType.WATERFALL -> (0.28f + (row % 2) * 0.18f).coerceIn(0.18f, 0.56f)
             WorldMotionType.CHARACTER_ACTION -> (0.54f + (row % 2) * 0.16f).coerceIn(0.44f, 0.78f)
+            WorldMotionType.DRAGON_FLIGHT -> (0.14f + row * 0.18f).coerceIn(0.10f, 0.52f)
         }
         return baseX to baseY
     }

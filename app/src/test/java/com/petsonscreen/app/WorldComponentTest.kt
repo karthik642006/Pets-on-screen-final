@@ -3,6 +3,7 @@ package com.petsonscreen.app
 import com.petsonscreen.app.engine.WorldInstance
 import com.petsonscreen.app.model.PetAppPreferences
 import com.petsonscreen.app.model.WorldRegistry
+import com.petsonscreen.app.sprites.DragonRigCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -13,7 +14,7 @@ import java.io.File
 class WorldComponentTest {
 
     @Test
-    fun worldRegistry_containsAllNineComponentsAndValidAssetPaths() {
+    fun worldRegistry_containsAllTenComponentsAndValidAssetPaths() {
         val ids = WorldRegistry.components.map { it.id }
         assertEquals(
             listOf(
@@ -25,7 +26,8 @@ class WorldComponentTest {
                 WorldRegistry.ID_MOON,
                 WorldRegistry.ID_TREES,
                 WorldRegistry.ID_WATERFALLS,
-                WorldRegistry.ID_CHARACTERS
+                WorldRegistry.ID_CHARACTERS,
+                WorldRegistry.ID_DRAGONS
             ),
             ids
         )
@@ -44,6 +46,13 @@ class WorldComponentTest {
                     val framePath = WorldRegistry.birdFrameAssetPath(v, f)
                     assertTrue("Missing bird animation frame: $framePath", File(assetsDir, framePath).exists())
                 }
+            }
+            val sheetsDir = File(assetsDir, DragonRigCache.SHEETS_FOLDER)
+            assertTrue("Missing dragon_sheet_meta.json", File(sheetsDir, DragonRigCache.META_FILENAME).exists())
+            val dragonsDef = WorldRegistry.findComponent(WorldRegistry.ID_DRAGONS)!!
+            for (v in 0 until dragonsDef.variantCount) {
+                val sheetPath = DragonRigCache.sheetAssetPath(v)
+                assertTrue("Missing dragon sprite sheet: $sheetPath", File(assetsDir, sheetPath).exists())
             }
         }
     }
